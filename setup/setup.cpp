@@ -28,6 +28,7 @@ static std::wstring KnownFolder(REFKNOWNFOLDERID id) {
 }
 static std::wstring InstallDir() { return KnownFolder(FOLDERID_LocalAppData) + L"\\Programs\\EverythingPreview"; }
 static std::wstring DataDir() { return KnownFolder(FOLDERID_LocalAppData) + L"\\EverythingPreview"; }
+static std::wstring DataDirLow() { return KnownFolder(FOLDERID_LocalAppDataLow) + L"\\EverythingPreview"; }
 static std::wstring SelfPath() { wchar_t p[MAX_PATH * 2]; GetModuleFileNameW(nullptr, p, ARRAYSIZE(p)); return p; }
 
 static bool RegGetStr(HKEY root, const std::wstring& key, const wchar_t* name, std::wstring& out) {
@@ -336,7 +337,7 @@ static void Uninstall() {
     // A running Everything may still have the DLL loaded: move it out of the way so the folder can go.
     std::wstring tmp = KnownFolder(FOLDERID_LocalAppData) + L"\\Temp\\EverythingPreview-" + std::to_wstring(GetTickCount64()) + L".dll";
     MoveFileExW((dir + L"\\EverythingPreview.dll").c_str(), tmp.c_str(), MOVEFILE_REPLACE_EXISTING);
-    DeleteLater(L"rd /s /q \"" + dir + L"\" & rd /s /q \"" + DataDir() + L"\"");
+    DeleteLater(L"rd /s /q \"" + dir + L"\" & rd /s /q \"" + DataDir() + L"\" & rd /s /q \"" + DataDirLow() + L"\"");
 }
 
 // ------------------------------------------------------------------ UI

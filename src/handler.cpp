@@ -5,6 +5,7 @@
 #include <shlwapi.h>
 #include <shobjidl.h>
 #include <shlobj.h>
+#include <knownfolders.h>
 #include <string>
 #include <functional>
 #include <vector>
@@ -51,7 +52,21 @@ static bool SystemDark() {
     return v == 0;
 }
 
-// Tiny diagnostic log: %LOCALAPPDATA%\EverythingPreview\preview.log (host process + path, capped at 256 KB).
+// Per-user data folder: %USERPROFILE%\AppData\LocalLow\EverythingPreview.
+// File Explorer hosts preview handlers at LOW integrity, which cannot write to AppData\Local;
+// LocalLow is writable at both low and medium integrity (Everything's host runs at medium).
+static std::wstring DataDir() {
+    PWSTR p = nullptr;
+    std::wstring dir;
+    if (SUCCEEDED(SHGetKnownFolderPath(FOLDERID_LocalAppDataLow, KF_FLAG_CREATE, nullptr, &p)) && p) dir = p;
+    CoTaskMemFree(p);
+    if (dir.empty()) { wchar_t t[MAX_PATH] = L""; GetTempPathW(MAX_PATH, t); dir = t; }
+    dir += L"\\EverythingPreview";
+    CreateDirectoryW(dir.c_str(), nullptr);
+    return dir;
+}
+
+// Diagnostic log: <DataDir>\preview.log (host process + event, capped at 256 KB).
 static bool AppendUtf8(const std::wstring& file, const std::string& u, DWORD* err) {
     HANDLE h = CreateFileW(file.c_str(), FILE_APPEND_DATA, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
                            nullptr, OPEN_ALWAYS, 0, nullptr);
@@ -62,14 +77,15 @@ static bool AppendUtf8(const std::wstring& file, const std::string& u, DWORD* er
 // Diagnostic log (host process + event). Tries LocalAppData, then %TEMP%, then the Public folder,
 // and records the error code of the location that failed.
 static void Log(const std::wstring& what) {
-    wchar_t local[MAX_PATH] = L""; HRESULT fhr = SHGetFolderPathW(nullptr, CSIDL_LOCAL_APPDATA, nullptr, 0, local);
+    HRESULT fhr = S_OK;
     wchar_t exe[MAX_PATH]; GetModuleFileNameW(nullptr, exe, MAX_PATH);
     SYSTEMTIME st; GetLocalTime(&st);
     wchar_t ts[64]; swprintf(ts, 64, L"%04d-%02d-%02d %02d:%02d:%02d ", st.wYear, st.wMonth, st.wDay, st.wHour, st.wMinute, st.wSecond);
     std::wstring line = std::wstring(ts) + PathFindFileNameW(exe) + L"[" + std::to_wstring(GetCurrentProcessId()) + L"]  " + what;
-    std::wstring dir = std::wstring(local) + L"\\EverythingPreview";
-    CreateDirectoryW(dir.c_str(), nullptr);
+    std::wstring dir = DataDir();
     std::wstring primary = dir + L"\\preview.log";
+    WIN32_FILE_ATTRIBUTE_DATA fa{};
+    if (GetFileAttributesExW(primary.c_str(), GetFileExInfoStandard, &fa) && fa.nFileSizeLow > 256 * 1024) DeleteFileW(primary.c_str());
     wchar_t tmp[MAX_PATH] = L""; GetTempPathW(MAX_PATH, tmp);
     std::wstring targets[] = {primary, std::wstring(tmp) + L"EverythingPreview.log", L"C:\\Users\\Public\\EverythingPreview.log"};
     std::wstring note;
@@ -155,8 +171,7 @@ private:
                                                    ICoreWebView2CreateCoreWebView2EnvironmentCompletedHandler*);
         auto create = loader ? (CreateFn)GetProcAddress(loader, "CreateCoreWebView2EnvironmentWithOptions") : nullptr;
         if (!create) { creating_ = false; ShowFatal(L"WebView2Loader.dll is missing. Please reinstall Everything Preview."); return; }
-        wchar_t local[MAX_PATH]; SHGetFolderPathW(nullptr, CSIDL_LOCAL_APPDATA, nullptr, 0, local);
-        std::wstring udf = std::wstring(local) + L"\\EverythingPreview\\WebView2";
+        std::wstring udf = DataDir() + L"\\WebView2";
         wchar_t devUdf[MAX_PATH];   // dev/test override: isolated browser profile
         if (GetEnvironmentVariableW(L"EVERYTHING_PREVIEW_UDF", devUdf, MAX_PATH)) udf = devUdf;
         auto* cb = MakeCb<ICoreWebView2CreateCoreWebView2EnvironmentCompletedHandler, HRESULT, ICoreWebView2Environment*>(
