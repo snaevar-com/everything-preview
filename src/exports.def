@@ -1,0 +1,4 @@
+LIBRARY EverythingPreview
+EXPORTS
+    DllGetClassObject PRIVATE
+    DllCanUnloadNow PRIVATE

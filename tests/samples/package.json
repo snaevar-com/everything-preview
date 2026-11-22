@@ -1,0 +1,1 @@
+{"name":"everything-preview","version":"1.0.0","private":true,"handlers":[{"ext":".md","kind":"markdown"},{"ext":".json","kind":"json"}],"limits":{"textBytes":3145728,"hexBytes":65536},"tags":null}

@@ -1,0 +1,24 @@
+# build output
+build/
+*.pdb
+*.lib
+*.obj
+
+# local toolchain (Zig, WebView2 SDK)
+.tools/
+
+# test artifacts
+tests/shots/
+
+# third-party / copyrighted sample media copied from the local machine (not redistributable)
+tests/samples/Aria.mp3
+tests/samples/intro.mp4
+tests/samples/notify.wav
+tests/samples/doc.pdf
+tests/samples/notepad.exe
+tests/samples/photo.jpg
+tests/samples/photo.tiff
+tests/samples/segoeui.ttf
+
+# editor/tool caches
+.impeccable/

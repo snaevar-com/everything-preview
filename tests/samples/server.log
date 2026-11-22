@@ -1,0 +1,120 @@
+2026-11-22 12:00:00.000 [INFO] worker-0 Request handled in 12ms
+2026-11-22 12:00:01.007 [DEBUG] worker-1 Cache miss for key user:42
+2026-11-22 12:00:02.014 [WARN] worker-2 Slow query (812ms)
+2026-11-22 12:00:03.021 [ERROR] worker-3 Connection reset by peer
+2026-11-22 12:00:04.028 [INFO] worker-0 Listening on :8080
+2026-11-22 12:00:05.035 [INFO] worker-1 GC pause 3ms
+2026-11-22 12:00:06.042 [INFO] worker-2 Request handled in 12ms
+2026-11-22 12:00:07.049 [DEBUG] worker-3 Cache miss for key user:42
+2026-11-22 12:00:08.056 [WARN] worker-0 Slow query (812ms)
+2026-11-22 12:00:09.063 [ERROR] worker-1 Connection reset by peer
+2026-11-22 12:00:10.070 [INFO] worker-2 Listening on :8080
+2026-11-22 12:00:11.077 [INFO] worker-3 GC pause 3ms
+2026-11-22 12:00:12.084 [INFO] worker-0 Request handled in 12ms
+2026-11-22 12:00:13.091 [DEBUG] worker-1 Cache miss for key user:42
+2026-11-22 12:00:14.098 [WARN] worker-2 Slow query (812ms)
+2026-11-22 12:00:15.105 [ERROR] worker-3 Connection reset by peer
+2026-11-22 12:00:16.112 [INFO] worker-0 Listening on :8080
+2026-11-22 12:00:17.119 [INFO] worker-1 GC pause 3ms
+2026-11-22 12:00:18.126 [INFO] worker-2 Request handled in 12ms
+2026-11-22 12:00:19.133 [DEBUG] worker-3 Cache miss for key user:42
+2026-11-22 12:00:20.140 [WARN] worker-0 Slow query (812ms)
+2026-11-22 12:00:21.147 [ERROR] worker-1 Connection reset by peer
+2026-11-22 12:00:22.154 [INFO] worker-2 Listening on :8080
+2026-11-22 12:00:23.161 [INFO] worker-3 GC pause 3ms
+2026-11-22 12:00:24.168 [INFO] worker-0 Request handled in 12ms
+2026-11-22 12:00:25.175 [DEBUG] worker-1 Cache miss for key user:42
+2026-11-22 12:00:26.182 [WARN] worker-2 Slow query (812ms)
+2026-11-22 12:00:27.189 [ERROR] worker-3 Connection reset by peer
+2026-11-22 12:00:28.196 [INFO] worker-0 Listening on :8080
+2026-11-22 12:00:29.203 [INFO] worker-1 GC pause 3ms
+2026-11-22 12:00:30.210 [INFO] worker-2 Request handled in 12ms
+2026-11-22 12:00:31.217 [DEBUG] worker-3 Cache miss for key user:42
+2026-11-22 12:00:32.224 [WARN] worker-0 Slow query (812ms)
+2026-11-22 12:00:33.231 [ERROR] worker-1 Connection reset by peer
+2026-11-22 12:00:34.238 [INFO] worker-2 Listening on :8080
+2026-11-22 12:00:35.245 [INFO] worker-3 GC pause 3ms
+2026-11-22 12:00:36.252 [INFO] worker-0 Request handled in 12ms
+2026-11-22 12:00:37.259 [DEBUG] worker-1 Cache miss for key user:42
+2026-11-22 12:00:38.266 [WARN] worker-2 Slow query (812ms)
+2026-11-22 12:00:39.273 [ERROR] worker-3 Connection reset by peer
+2026-11-22 12:00:40.280 [INFO] worker-0 Listening on :8080
+2026-11-22 12:00:41.287 [INFO] worker-1 GC pause 3ms
+2026-11-22 12:00:42.294 [INFO] worker-2 Request handled in 12ms
+2026-11-22 12:00:43.301 [DEBUG] worker-3 Cache miss for key user:42
+2026-11-22 12:00:44.308 [WARN] worker-0 Slow query (812ms)
+2026-11-22 12:00:45.315 [ERROR] worker-1 Connection reset by peer
+2026-11-22 12:00:46.322 [INFO] worker-2 Listening on :8080
+2026-11-22 12:00:47.329 [INFO] worker-3 GC pause 3ms
+2026-11-22 12:00:48.336 [INFO] worker-0 Request handled in 12ms
+2026-11-22 12:00:49.343 [DEBUG] worker-1 Cache miss for key user:42
+2026-11-22 12:00:50.350 [WARN] worker-2 Slow query (812ms)
+2026-11-22 12:00:51.357 [ERROR] worker-3 Connection reset by peer
+2026-11-22 12:00:52.364 [INFO] worker-0 Listening on :8080
+2026-11-22 12:00:53.371 [INFO] worker-1 GC pause 3ms
+2026-11-22 12:00:54.378 [INFO] worker-2 Request handled in 12ms
+2026-11-22 12:00:55.385 [DEBUG] worker-3 Cache miss for key user:42
+2026-11-22 12:00:56.392 [WARN] worker-0 Slow query (812ms)
+2026-11-22 12:00:57.399 [ERROR] worker-1 Connection reset by peer
+2026-11-22 12:00:58.406 [INFO] worker-2 Listening on :8080
+2026-11-22 12:00:59.413 [INFO] worker-3 GC pause 3ms
+2026-11-22 12:01:00.420 [INFO] worker-0 Request handled in 12ms
+2026-11-22 12:01:01.427 [DEBUG] worker-1 Cache miss for key user:42
+2026-11-22 12:01:02.434 [WARN] worker-2 Slow query (812ms)
+2026-11-22 12:01:03.441 [ERROR] worker-3 Connection reset by peer
+2026-11-22 12:01:04.448 [INFO] worker-0 Listening on :8080
+2026-11-22 12:01:05.455 [INFO] worker-1 GC pause 3ms
+2026-11-22 12:01:06.462 [INFO] worker-2 Request handled in 12ms
+2026-11-22 12:01:07.469 [DEBUG] worker-3 Cache miss for key user:42
+2026-11-22 12:01:08.476 [WARN] worker-0 Slow query (812ms)
+2026-11-22 12:01:09.483 [ERROR] worker-1 Connection reset by peer
+2026-11-22 12:01:10.490 [INFO] worker-2 Listening on :8080
+2026-11-22 12:01:11.497 [INFO] worker-3 GC pause 3ms
+2026-11-22 12:01:12.504 [INFO] worker-0 Request handled in 12ms
+2026-11-22 12:01:13.511 [DEBUG] worker-1 Cache miss for key user:42
+2026-11-22 12:01:14.518 [WARN] worker-2 Slow query (812ms)
+2026-11-22 12:01:15.525 [ERROR] worker-3 Connection reset by peer
+2026-11-22 12:01:16.532 [INFO] worker-0 Listening on :8080
+2026-11-22 12:01:17.539 [INFO] worker-1 GC pause 3ms
+2026-11-22 12:01:18.546 [INFO] worker-2 Request handled in 12ms
+2026-11-22 12:01:19.553 [DEBUG] worker-3 Cache miss for key user:42
+2026-11-22 12:01:20.560 [WARN] worker-0 Slow query (812ms)
+2026-11-22 12:01:21.567 [ERROR] worker-1 Connection reset by peer
+2026-11-22 12:01:22.574 [INFO] worker-2 Listening on :8080
+2026-11-22 12:01:23.581 [INFO] worker-3 GC pause 3ms
+2026-11-22 12:01:24.588 [INFO] worker-0 Request handled in 12ms
+2026-11-22 12:01:25.595 [DEBUG] worker-1 Cache miss for key user:42
+2026-11-22 12:01:26.602 [WARN] worker-2 Slow query (812ms)
+2026-11-22 12:01:27.609 [ERROR] worker-3 Connection reset by peer
+2026-11-22 12:01:28.616 [INFO] worker-0 Listening on :8080
+2026-11-22 12:01:29.623 [INFO] worker-1 GC pause 3ms
+2026-11-22 12:01:30.630 [INFO] worker-2 Request handled in 12ms
+2026-11-22 12:01:31.637 [DEBUG] worker-3 Cache miss for key user:42
+2026-11-22 12:01:32.644 [WARN] worker-0 Slow query (812ms)
+2026-11-22 12:01:33.651 [ERROR] worker-1 Connection reset by peer
+2026-11-22 12:01:34.658 [INFO] worker-2 Listening on :8080
+2026-11-22 12:01:35.665 [INFO] worker-3 GC pause 3ms
+2026-11-22 12:01:36.672 [INFO] worker-0 Request handled in 12ms
+2026-11-22 12:01:37.679 [DEBUG] worker-1 Cache miss for key user:42
+2026-11-22 12:01:38.686 [WARN] worker-2 Slow query (812ms)
+2026-11-22 12:01:39.693 [ERROR] worker-3 Connection reset by peer
+2026-11-22 12:01:40.700 [INFO] worker-0 Listening on :8080
+2026-11-22 12:01:41.707 [INFO] worker-1 GC pause 3ms
+2026-11-22 12:01:42.714 [INFO] worker-2 Request handled in 12ms
+2026-11-22 12:01:43.721 [DEBUG] worker-3 Cache miss for key user:42
+2026-11-22 12:01:44.728 [WARN] worker-0 Slow query (812ms)
+2026-11-22 12:01:45.735 [ERROR] worker-1 Connection reset by peer
+2026-11-22 12:01:46.742 [INFO] worker-2 Listening on :8080
+2026-11-22 12:01:47.749 [INFO] worker-3 GC pause 3ms
+2026-11-22 12:01:48.756 [INFO] worker-0 Request handled in 12ms
+2026-11-22 12:01:49.763 [DEBUG] worker-1 Cache miss for key user:42
+2026-11-22 12:01:50.770 [WARN] worker-2 Slow query (812ms)
+2026-11-22 12:01:51.777 [ERROR] worker-3 Connection reset by peer
+2026-11-22 12:01:52.784 [INFO] worker-0 Listening on :8080
+2026-11-22 12:01:53.791 [INFO] worker-1 GC pause 3ms
+2026-11-22 12:01:54.798 [INFO] worker-2 Request handled in 12ms
+2026-11-22 12:01:55.805 [DEBUG] worker-3 Cache miss for key user:42
+2026-11-22 12:01:56.812 [WARN] worker-0 Slow query (812ms)
+2026-11-22 12:01:57.819 [ERROR] worker-1 Connection reset by peer
+2026-11-22 12:01:58.826 [INFO] worker-2 Listening on :8080
+2026-11-22 12:01:59.833 [INFO] worker-3 GC pause 3ms
