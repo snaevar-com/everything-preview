@@ -11,6 +11,8 @@
   };
   let cleanup = [];
   let current = null;
+  // A file opened from inside a folder preview. `back` rebuilds the folder's "show" message.
+  let nestSeq = 0, nestPending = null, back = null;
 
   // ------------------------------------------------------------------ helpers
   const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
@@ -110,6 +112,11 @@
     for (const x of [fmtSize(m.size), ...meta, fmtDate(m.mtime)]) if (x) metaEl.append(h("span", {}, x));
     tools.textContent = "";
     tools.append(...toolEls, themeButton());
+    $("#back")?.remove();
+    if (back) {
+      bar.prepend(h("button", { id: "back", title: "Back to folder (Alt+←, Backspace)", html: icon("left"), onclick: goBack }));
+      tools.prepend(h("button", { title: "Open in default app", html: icon("external"), onclick: () => window.chrome?.webview?.postMessage("openfile") }));
+    }
   }
   const addMeta = (txt) => { if (txt) $("#meta").insertBefore(h("span", {}, txt), $("#meta").lastChild); };
   function seg(options, value, onChange) {
@@ -726,6 +733,11 @@
     view.querySelectorAll("video,audio").forEach((v) => { try { v.pause(); } catch {} });
   }
   function show(m) {
+    if (m.nested) {   // the reply to EP.preview(); drop it if the host moved on meanwhile
+      if (!nestPending || m.nested !== nestPending.id) return;
+      back = nestPending.back;
+    } else back = null;
+    nestPending = null;
     teardown();
     current = m;
     if (m.theme) { hostTheme = m.theme; applyTheme(); }
@@ -733,10 +745,21 @@
     try { el = (R[m.kind] || R.binary)(m); }
     catch (e) { console.error(e); el = R.error({ ...m, kind: "error", error: String(e && e.message || e) }); }
     view.replaceChildren(el);
+    if (m.nested) {   // the second click of a double-click must not land on the new preview
+      view.style.pointerEvents = "none";
+      const t = setTimeout(() => (view.style.pointerEvents = ""), 400);
+      cleanup.push(() => { clearTimeout(t); view.style.pointerEvents = ""; });
+    }
+  }
+  function goBack() {
+    if (!back) return;
+    const m = back();
+    show(m);
   }
   function clear() {
     teardown();
-    current = null;
+    current = null; back = null; nestPending = null;
+    $("#back")?.remove();
     view.replaceChildren();
     bar.hidden = true;
   }
@@ -753,7 +776,18 @@
     send: (...parts) => window.chrome?.webview?.postMessage(parts.join("\t")),
     onCleanup: (f) => cleanup.push(f),
     setRouter: (f) => (router = f),
+    // Preview `path` in place of the current folder view; `backFn` returns the message that restores it.
+    preview: (path, backFn) => {
+      nestPending = { id: ++nestSeq, back: backFn };
+      window.chrome?.webview?.postMessage(["preview", nestSeq, path].join("\t"));
+    },
   };
+  document.addEventListener("keydown", (e) => {
+    if (!back) return;
+    const typing = e.target.closest && e.target.closest("input,textarea,[contenteditable]");
+    if ((e.altKey && e.key === "ArrowLeft") || (!typing && (e.key === "Backspace" || e.key === "Escape"))) { e.preventDefault(); goBack(); }
+  });
+  document.addEventListener("mouseup", (e) => { if (back && e.button === 3) { e.preventDefault(); goBack(); } });
 
   applyTheme();
   if (window.chrome && chrome.webview) {

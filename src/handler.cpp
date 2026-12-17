@@ -101,6 +101,16 @@ static void Log(const std::wstring& what) {
 static void LogPreview(const std::wstring& path) { Log(L"DoPreview " + path); }
 static std::wstring GuidStr(REFGUID g) { wchar_t b[64]; StringFromGUID2(g, b, 64); return b; }
 
+static std::wstring DirOf(const std::wstring& path) {
+    std::wstring dir = path; PathRemoveFileSpecW(&dir[0]); dir.resize(wcslen(dir.c_str()));
+    return dir;
+}
+// The viewer streams the file from here; the file server resolves it against the file's folder.
+static std::wstring FileUrl(const std::wstring& path) {
+    static unsigned seq = 0;
+    return L"https://file.preview/" + UrlEncodeUtf8(PathFindFileNameW(path.c_str())) + L"?v=" + std::to_wstring(++seq);
+}
+
 // ------------------------------------------------------------------ the pooled web view
 class PreviewHandler;
 static const wchar_t* kHostClass = L"EverythingPreviewHost";
@@ -327,7 +337,7 @@ private:
     void Post(const std::wstring& json) { if (webview_ && ready_) webview_->PostWebMessageAsJson(json.c_str()); }
 
     // Commands from the viewer: "openfile", "openpath	<path>", "list	<path>",
-    // "search	<id>	<root>	<query>", "sizes	<path>"
+    // "search	<id>	<root>	<query>", "sizes	<path>", "preview	<id>	<path>"
     void HandleCommand(const std::wstring& m) {
         std::vector<std::wstring> a;
         size_t s = 0;
@@ -336,6 +346,15 @@ private:
         if (cmd == L"log" && a.size() > 1) Log(L"js " + a[1]);
         else if (cmd == L"openfile" && !currentPath_.empty()) OpenPath(currentPath_);
         else if (cmd == L"openpath" && a.size() > 1) OpenPath(a[1]);
+        else if (cmd == L"preview" && a.size() > 2) {
+            // A file clicked inside a folder preview: show it in place. The id lets the viewer
+            // drop the reply if the host has selected something else in the meantime.
+            const std::wstring& path = a[2];
+            std::wstring msg = BuildPreviewMessage(path, FileUrl(path), L"");
+            msg.insert(1, L"\"nested\":" + std::to_wstring(_wtoi(a[1].c_str())) + L",");
+            currentDir_ = DirOf(path); currentPath_ = path;
+            Post(msg);
+        }
         else if (cmd == L"ctxmenu" && a.size() > 1 && host_) {
             if (ShowShellContextMenu(host_, a[1])) Post(L"{\"type\":\"refresh\"}");
         }
@@ -432,13 +451,9 @@ public:
                                     parent_, nullptr, g_hinst, this);
             if (!host_) return HRESULT_FROM_WIN32(GetLastError());
         }
-        std::wstring dir = path_; PathRemoveFileSpecW(&dir[0]); dir.resize(wcslen(dir.c_str()));
-        static unsigned seq = 0;
-        std::wstring url = L"https://file.preview/" + UrlEncodeUtf8(PathFindFileNameW(path_.c_str())) +
-                           L"?v=" + std::to_wstring(++seq);
         LogPreview(path_);
-        std::wstring msg = BuildPreviewMessage(path_, url, Theme());
-        Pool::ForThisThread()->Attach(this, host_, std::move(msg), dir, path_);
+        std::wstring msg = BuildPreviewMessage(path_, FileUrl(path_), Theme());
+        Pool::ForThisThread()->Attach(this, host_, std::move(msg), DirOf(path_), path_);
         return S_OK;
     }
     HRESULT STDMETHODCALLTYPE Unload() override {

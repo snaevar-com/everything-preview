@@ -30,7 +30,7 @@ Run `build/EverythingPreviewSetup.exe`. That's it.
 | Archives | Browsable tree for ZIP, JAR, APK, NuGet, VSIX, EPUB, MSIX and TAR |
 | EXE / DLL | Icon, version info, architecture, .NET and signature flags, hex dump |
 | Other binaries | Shell thumbnail (when one exists) and a hex dump |
-| Folders & drives | Everything-style browser: instant filter, recursive search through Everything's index, sortable columns, icons, breadcrumbs, back/up, double-click to drill in or open, the real Windows right-click menu, folder sizes (when Everything indexes them) |
+| Folders & drives | Everything-style browser: instant filter, recursive search through Everything's index, sortable columns, icons, breadcrumbs, back/up, double-click a folder to drill in, click a file to preview it in place (Back, Backspace or Alt+← returns to the folder; Ctrl+click opens the file instead), the real Windows right-click menu, folder sizes (when Everything indexes them) |
 
 The theme follows the host's colours. The ◐ button switches between auto, light and dark.
 

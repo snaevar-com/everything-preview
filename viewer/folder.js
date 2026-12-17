@@ -2,14 +2,15 @@
  * Loaded after app.js; registers itself through window.EP (see app.js). */
 (() => {
   "use strict";
-  const { R, h, esc, icon, fmtSize, fmtNum, store, header, send, onCleanup, $, setRouter } = window.EP;
+  const { R, h, esc, icon, fmtSize, fmtNum, store, header, send, onCleanup, $, setRouter, preview } = window.EP;
   let view = null;   // receives "listing" / "results" / "sizes" messages
   setRouter((m) => (view && view[m.type] ? (view[m.type](m), true) : false));
 
   R.folder = (m) => {
     const ROW = 24;
+    const rs = m.restore;   // set when coming back from a file that was previewed from this folder
     const st = {
-      root: m.path, path: m.path, history: [], items: [], listItems: [], icons: {}, rows: [], sel: -1,
+      root: m.path, path: m.path, history: rs ? rs.history : [], items: [], listItems: [], icons: {}, rows: [], sel: -1,
       sort: store.get("folderSort", { key: "name", dir: 1 }), query: "", searching: false, mode: "list", searchId: 0, total: 0,
     };
     const el = h("div", { class: "fv" });
@@ -115,13 +116,31 @@
       }
       paint(true);
     };
-    const activate = (i) => {
+    // Folders open in this browser; files are previewed in place, with Back returning here.
+    const activate = (i, external) => {
       const it = st.rows[i]; if (!it) return;
-      if (it.isDir) navigate(fullPath(it), true);
-      else send("openpath", fullPath(it));
+      if (external) { send("openpath", fullPath(it)); return; }
+      if (it.isDir) { navigate(fullPath(it), true); return; }
+      const keep = { history: st.history.slice(), sel: it.name, top: body.scrollTop, query: st.query };
+      const path = st.path, listing = st.listing;
+      preview(fullPath(it), () => ({
+        ...m, theme: null, path, name: path.replace(/\\$/, "").split("\\").pop() || path, listing, restore: keep,
+      }));
     };
-    rowsEl.addEventListener("mousedown", (e) => { const r = e.target.closest(".fr"); if (r) { select(+r.dataset.i, false); body.focus(); } });
-    rowsEl.addEventListener("dblclick", (e) => { const r = e.target.closest(".fr"); if (r) activate(+r.dataset.i); });
+    // One click previews a file (Ctrl+click opens it instead). Selecting repaints the rows on
+    // mousedown, so a "click" event never reaches a row: pair mousedown and mouseup by row index.
+    let downRow = -1;
+    rowsEl.addEventListener("mousedown", (e) => {
+      const r = e.target.closest(".fr");
+      downRow = r && !e.button ? +r.dataset.i : -1;
+      if (r) { select(+r.dataset.i, false); body.focus(); }
+    });
+    rowsEl.addEventListener("mouseup", (e) => {
+      const r = e.target.closest(".fr"), i = r ? +r.dataset.i : -1, it = st.rows[i];
+      if (e.button || i < 0 || i !== downRow || !it) return;
+      downRow = -1;
+      if (!it.isDir || e.ctrlKey || e.detail >= 2) activate(i, e.ctrlKey);   // folders need a double-click
+    });
     body.addEventListener("contextmenu", (e) => {
       e.preventDefault();
       const r = e.target.closest(".fr");
@@ -170,14 +189,14 @@
     });
     input.addEventListener("keydown", (e) => {
       if (e.key === "ArrowDown") { e.preventDefault(); body.focus(); select(Math.max(0, st.sel)); }
-      else if (e.key === "Enter") { e.preventDefault(); if (st.rows.length) activate(Math.max(0, st.sel)); }
+      else if (e.key === "Enter") { e.preventDefault(); if (st.rows.length) activate(Math.max(0, st.sel), e.ctrlKey); }
       else if (e.key === "Escape" && input.value) { e.preventDefault(); input.value = ""; input.dispatchEvent(new Event("input")); }
     });
     body.addEventListener("keydown", (e) => {
       const page = Math.max(1, Math.floor(body.clientHeight / ROW) - 1);
       const map = { ArrowDown: st.sel + 1, ArrowUp: st.sel - 1, PageDown: st.sel + page, PageUp: st.sel - page, Home: 0, End: st.rows.length - 1 };
       if (e.key in map && !e.altKey) { e.preventDefault(); select(map[e.key]); }
-      else if (e.key === "Enter") { e.preventDefault(); activate(st.sel); }
+      else if (e.key === "Enter") { e.preventDefault(); activate(st.sel, e.ctrlKey); }
       else if (e.key === "Backspace" || (e.altKey && e.key === "ArrowUp")) { e.preventDefault(); upBtn.click(); }
       else if (e.altKey && e.key === "ArrowLeft") { e.preventDefault(); backBtn.click(); }
       else if (e.key.length === 1 && !e.ctrlKey && !e.altKey) input.focus();
@@ -190,7 +209,7 @@
     const load = (lst) => {
       const same = lst.path === st.path, keepName = same && st.rows[st.sel] ? st.rows[st.sel].name : null, keepTop = body.scrollTop;
       Object.assign(st.icons, lst.icons || {});
-      st.path = lst.path; st.root = lst.path; st.denied = lst.denied;
+      st.path = lst.path; st.root = lst.path; st.denied = lst.denied; st.listing = lst;
       st.listItems = st.items = toItems(lst.items);
       st.mode = "list";
       renderCrumbs();
@@ -226,7 +245,15 @@
     const dirs = m.listing.items.filter((x) => x[2]).length;
     header(m, [`${fmtNum(dirs)} folders`, `${fmtNum(m.listing.items.length - dirs)} files`]);
     const meta = $("#meta"); if (meta.firstChild) meta.firstChild.remove();   // a folder's own "size" is meaningless
-    requestAnimationFrame(() => load(m.listing));
+    requestAnimationFrame(() => {
+      load(m.listing);
+      if (!rs) return;
+      if (rs.query) { input.value = rs.query; input.dispatchEvent(new Event("input")); }
+      const i = st.rows.findIndex((x) => x.name === rs.sel);
+      if (i >= 0) select(i, false);
+      body.scrollTop = rs.top;
+      body.focus();
+    });
     return el;
   };
 })();
