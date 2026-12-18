@@ -92,6 +92,10 @@ This builds the test programs into `build/`:
 - `parsertest.exe` runs the native archive and executable parsers without a window. `python tests/make_crafted.py` writes malformed inputs to `tests/crafted/`; run `build\parsertest.exe (Get-ChildItem tests\crafted).FullName` and check that every file gets a line of output.
 - `lowrun.exe` starts a program at low integrity, the way File Explorer hosts preview handlers.
 
+## Licence
+
+Everything Preview is released under the [MIT licence](LICENSE).
+
 ## Third-party software
 
 The installer includes [highlight.js](https://highlightjs.org) (BSD-3-Clause), [marked](https://marked.js.org) (MIT) and Microsoft's WebView2 loader (BSD-style licence). Their licence texts are in [`viewer/LICENSES.txt`](viewer/LICENSES.txt), which is installed with the program. The Everything IPC constants in `src/folder.cpp` follow the Everything SDK.
