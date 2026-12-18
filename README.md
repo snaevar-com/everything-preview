@@ -1,8 +1,20 @@
 # Everything Preview
 
-A native preview handler for **Everything 1.4.1** (it also works in File Explorer's preview pane). It shows fast, good-looking previews for about 300 file types.
+A native preview handler for **[Everything 1.4.1](https://www.voidtools.com/downloads/)** (it also works in File Explorer's preview pane). It shows fast, good-looking previews for about 300 file types.
 
 This is an independent project. It is not affiliated with, endorsed by or supported by voidtools, the makers of Everything.
+
+## Supported versions
+
+| | Status |
+|---|---|
+| [Everything 1.4.1](https://www.voidtools.com/downloads/), installed with its installer | Supported. This is the version Everything Preview is written for. |
+| File Explorer on Windows 10 and 11 | Supported. Everything does not have to be installed: without it you still get previews in Explorer's preview pane. |
+| Everything 1.4.1 portable | File previews work once you turn on `show_preview_handlers_in_preview_pane` yourself. The installer cannot change a settings file kept next to `Everything.exe`, so folder previews are not set up. |
+| Everything 1.5 alpha | Not supported. It uses different program, window and settings-file names, so the installer does not configure it and folder previews, recursive search and folder sizes do not work. |
+| Everything older than 1.4.1 | Not supported: these versions have no preview pane. |
+
+If you install Everything after Everything Preview, run the setup again so it can apply Everything's settings.
 
 ## Install
 
