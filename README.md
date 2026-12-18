@@ -51,7 +51,17 @@ Everything 1.4 picks a preview handler using only the file extension, so it neve
 ## Privacy and safety
 
 - Previews never touch the network. Markdown and HTML can show images, styles and fonts from the previewed file's own folder (and its subfolders) and nothing else; remote content is blocked and scripts in previewed files never run.
-- Nothing is logged by default. For troubleshooting, set the DWORD `Log` to `1` under `HKEY_CURRENT_USER\Software\EverythingPreview` and restart Everything or Explorer. The log then records the path of each previewed file in `%USERPROFILE%\AppData\LocalLow\EverythingPreview\preview.log` (capped at 256 KB). Delete the value to turn it off.
+- The files you preview are not logged. `%USERPROFILE%\AppData\LocalLow\EverythingPreview\preview.log` (capped at 256 KB) only holds self-healing and companion events (see below). For troubleshooting, set the DWORD `Log` to `1` under `HKEY_CURRENT_USER\Software\EverythingPreview` and restart Everything or Explorer; the log then also records the path of each previewed file. Delete the value to turn that off.
+
+## Self-healing
+
+Other software can undo the installation: PowerToys registers its own previewers over these file types when it updates, and startup cleaners remove the companion's sign-in entry. Everything Preview repairs both on its own:
+
+- The companion checks every five minutes (and when it starts) that every file type still points at Everything Preview and that its sign-in entry exists, and puts back whatever is missing.
+- The preview handler starts the companion if it is not running, so one preview of any file brings folder previews back.
+- Each repair, and the reason the companion stops, is written to `%USERPROFILE%\AppData\LocalLow\EverythingPreview\preview.log` (lines starting with `selfheal:` or `companion`).
+
+To keep another program's previewer for some types, turn that off: set the DWORD `NoSelfHeal` to `1` under `HKCU\Software\EverythingPreview`.
 
 ## How it works
 
@@ -60,6 +70,7 @@ Everything 1.4 picks a preview handler using only the file extension, so it neve
 - `src/fileserver.h` streams files to the viewer with HTTP Range support, so media seeking and PDFs work.
 - `viewer/` is the UI (HTML, CSS and JS) plus highlight.js and marked.
 - `companion/` contains the background program that follows Everything's selection (see above).
+- `src/selfheal.h` holds the registration and repair code shared by the handler, the companion and the installer.
 - `setup/` is the single-file installer with a native TaskDialog UI.
 
 ## Build
@@ -90,6 +101,7 @@ This builds the test programs into `build/`:
 
 - `tests/run.ps1` renders every file in `tests/samples` through the real handler (`testhost.exe`) and saves screenshots to `tests/shots/`.
 - `parsertest.exe` runs the native archive and executable parsers without a window. `python tests/make_crafted.py` writes malformed inputs to `tests/crafted/`; run `build\parsertest.exe (Get-ChildItem tests\crafted).FullName` and check that every file gets a line of output.
+- `selfheal_test.exe` checks the self-healing registration against the real registry. It changes the current user's registration, so run it only in a throwaway profile.
 - `lowrun.exe` starts a program at low integrity, the way File Explorer hosts preview handlers.
 
 ## Licence

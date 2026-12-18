@@ -22,7 +22,7 @@ cp "$WV/x64/WebView2Loader.dll" $OUT/
 cp viewer/index.html viewer/app.js viewer/app.css viewer/vendor.js viewer/folder.js viewer/LICENSES.txt $OUT/viewer/
 
 echo "== Companion"
-"${CXX[@]}" -municode -Wl,--subsystem,windows companion/companion.cpp -o $OUT/EverythingPreviewCompanion.exe -lole32 -luuid -lshlwapi -luser32 -lgdi32
+"${CXX[@]}" -municode -Wl,--subsystem,windows companion/companion.cpp -o $OUT/EverythingPreviewCompanion.exe -lole32 -luuid -lshlwapi -lshell32 -luser32 -lgdi32 -ladvapi32
 
 if [ "$1" = "tests" ]; then
   # Test programs (see tests/): the screenshot host, a low-integrity launcher and the parser test.
@@ -30,6 +30,7 @@ if [ "$1" = "tests" ]; then
   "${CXX[@]}" -municode tests/testhost.cpp -o build/testhost.exe "${LIBS[@]}"
   "${CXX[@]}" -municode tests/lowrun.cpp -o build/lowrun.exe -ladvapi32
   "${CXX[@]}" -municode tests/parsertest.cpp src/content.cpp src/folder.cpp -o build/parsertest.exe "${LIBS[@]}"
+  "${CXX[@]}" -municode tests/selfheal_test.cpp -o build/selfheal_test.exe -lshlwapi -lshell32 -ladvapi32 -lole32   # changes HKCU: see the file
 elif [ "$1" != "dll" ]; then
   echo "== Setup"
   "${CXX[@]}" -municode -Wl,--subsystem,windows setup/setup.cpp setup/setup.rc -o build/EverythingPreviewSetup.exe "${LIBS[@]}" -lcomctl32
