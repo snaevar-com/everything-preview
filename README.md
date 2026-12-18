@@ -2,13 +2,16 @@
 
 A native preview handler for **[Everything 1.4.1](https://www.voidtools.com/downloads/)** (it also works in File Explorer's preview pane). It shows fast, good-looking previews for about 300 file types.
 
+![Everything with a Markdown file rendered in its preview pane](docs/screenshots/markdown.png)
+
 | | |
 |---|---|
-| ![Python source with syntax highlighting, dark theme](docs/screenshots/code.png) | ![Rendered Markdown](docs/screenshots/markdown.png) |
-| ![CSV shown as a table](docs/screenshots/csv.png) | ![Log file with colour-coded levels, dark theme](docs/screenshots/log.png) |
-| ![Formatted JSON](docs/screenshots/json.png) | ![Browsable ZIP archive](docs/screenshots/archive.png) |
+| ![Python source with syntax highlighting](docs/screenshots/code.png) | ![CSV shown as a table](docs/screenshots/csv.png) |
+| ![Log file with colour-coded levels](docs/screenshots/log.png) | ![Formatted JSON](docs/screenshots/json.png) |
+| ![Browsable ZIP archive](docs/screenshots/archive.png) | ![SVG image](docs/screenshots/image.png) |
+| ![HTML page rendered in a sandbox](docs/screenshots/html.png) | ![Folder contents shown for a selected folder](docs/screenshots/folder.png) |
 
-<sub>What the preview pane shows for the files in `tests/samples`. The pictures are rendered from the viewer by `tests/screenshots.js`, so they leave out the Everything or Explorer window around the pane, and fonts differ slightly from Windows.</sub>
+<sub>Screenshots of Everything 1.4.1 with Everything Preview installed, showing the files in `tests/samples`. They are taken on a clean Windows machine by `tests/app-screenshots.ps1` (the "Windows build and screenshots" workflow).</sub>
 
 This is an independent project. It is not affiliated with, endorsed by or supported by voidtools, the makers of Everything.
 
@@ -19,7 +22,7 @@ This is an independent project. It is not affiliated with, endorsed by or suppor
 | [Everything 1.4.1](https://www.voidtools.com/downloads/) | Supported. This is the version Everything Preview is written for and tested with. |
 | [Everything 1.5 beta](https://www.voidtools.com/everything-1.5a/) (1.5b) | Expected to work, not yet tested. It uses the same program, window and settings-file names as 1.4. |
 | Everything 1.5 alpha (1.5a), and any version started with `-instance <name>` | Expected to work, not yet tested. The installer, the companion and the folder search look for Everything under instance names too: `Everything64.exe`, `Everything-1.5a.ini`, and window classes ending in `_(1.5a)`. |
-| Portable copies of Everything | The installer also sets up an `Everything.ini` kept next to the program, if Everything is running when you install or it is in its default folder. Not yet tested. |
+| Portable copies of Everything | Supported. The installer also sets up an `Everything.ini` kept next to the program, if Everything is running when you install or it is in its default folder. The automated Windows run installs into a portable Everything 1.4.1. |
 | File Explorer on Windows 10 and 11 | Supported. Everything does not have to be installed: without it you still get previews in Explorer's preview pane. |
 | Everything older than 1.4.1 | Not supported: these versions have no preview pane. |
 
@@ -121,6 +124,7 @@ bash ./build.sh tests
 
 This builds the test programs into `build/`:
 
+- `tests/app-screenshots.ps1` downloads a portable Everything 1.4.1, runs the installer and takes a screenshot of Everything's window for each sample, into `tests/shots/app/`. It installs for the current user and changes Everything's settings, so it is meant for a throwaway machine; the workflow in `.github/workflows/windows.yml` runs it on every push.
 - `tests/run.ps1` renders every file in `tests/samples` through the real handler (`testhost.exe`) and saves screenshots to `tests/shots/`.
 - `parsertest.exe` runs the native archive and executable parsers without a window. `python tests/make_crafted.py` writes malformed inputs to `tests/crafted/`; run `build\parsertest.exe (Get-ChildItem tests\crafted).FullName` and check that every file gets a line of output.
 - `selfheal_test.exe` checks the self-healing registration against the real registry. It changes the current user's registration, so run it only in a throwaway profile.
