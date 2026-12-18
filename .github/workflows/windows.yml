@@ -6,6 +6,9 @@ on:
   workflow_dispatch:
 permissions:
   contents: read
+concurrency:
+  group: windows-${{ github.ref }}
+  cancel-in-progress: true
 jobs:
   windows:
     runs-on: windows-latest
@@ -31,11 +34,13 @@ jobs:
       - name: Screenshots of the app at work in Everything
         if: always()
         continue-on-error: true
+        timeout-minutes: 8
         shell: pwsh
         run: ./tests/app-screenshots.ps1
       - name: Handler screenshots without Everything (test host)
         if: always()
         continue-on-error: true
+        timeout-minutes: 5
         shell: pwsh
         run: |
           ./tests/run.ps1 -Theme light

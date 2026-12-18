@@ -42,6 +42,14 @@ function Shot([string]$name, [IntPtr]$hwnd) {
   "saved $name.png"
 }
 
+# Start-Process -Wait also waits for every program the started one launches (the installer starts
+# the companion, which never exits), so wait for the process itself, with a limit.
+function Run([string]$exe, [string]$arguments, [int]$seconds = 60) {
+  $p = Start-Process $exe $arguments -PassThru
+  if (-not $p.WaitForExit($seconds * 1000)) { "still running after ${seconds}s: $exe $arguments" }
+  return $p
+}
+
 # --- Everything 1.4.1, portable
 $evDir = "C:\EverythingPortable"
 New-Item -ItemType Directory -Force $evDir | Out-Null
@@ -51,15 +59,15 @@ $ev = "$evDir\Everything.exe"
 "Everything: $((Get-Item $ev).VersionInfo.FileVersion)"
 # First run writes Everything.ini when it exits; the installer needs that file to exist.
 Start-Process $ev "-startup"; Start-Sleep 20
-Start-Process $ev "-exit" -Wait; Start-Sleep 3
+Run $ev "-exit" 30 | Out-Null; Start-Sleep 5
 "ini after first run: $(Test-Path "$evDir\Everything.ini")"
 Start-Process $ev "-startup"; Start-Sleep 5
 
 # --- Everything Preview, with its diagnostic log on
 New-Item -Force HKCU:\Software\EverythingPreview | Out-Null
 Set-ItemProperty HKCU:\Software\EverythingPreview Log 1 -Type DWord
-$p = Start-Process (Join-Path $root "build\EverythingPreviewSetup.exe") "/S" -Wait -PassThru
-"setup exit code: $($p.ExitCode)"
+$p = Run (Join-Path $root "build\EverythingPreviewSetup.exe") "/S" 90
+"setup exit code: $(($p | Select-Object -Last 1).ExitCode)"
 Start-Sleep 20   # Everything was restarted by the installer and is indexing
 "--- preview/statusbar settings in Everything.ini"
 Get-Content "$evDir\Everything.ini" | Select-String "preview|statusbar_sel|show_selected" | ForEach-Object { $_.Line }
@@ -87,7 +95,7 @@ foreach ($t in $targets) {
     Start-Sleep 4
   } else { "no Everything window found for $($t.name)" }
   Shot $t.name $h
-  Start-Process $ev "-close" -Wait; Start-Sleep 1
+  Run $ev "-close" 15 | Out-Null; Start-Sleep 1
 }
 
 "--- preview.log"
