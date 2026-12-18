@@ -1,0 +1,49 @@
+# Builds on Windows, runs the parser test on hostile inputs, installs the result next to a real
+# Everything and takes screenshots of it at work. The screenshots and logs are kept as an artifact.
+name: Windows build and screenshots
+on:
+  push:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Get the toolchain
+        shell: pwsh
+        run: ./get-tools.ps1
+      - name: Build
+        shell: bash
+        run: bash ./build.sh && bash ./build.sh tests && bash ./build.sh
+      - name: Parser test on crafted files
+        shell: pwsh
+        run: |
+          python tests/make_crafted.py
+          $files = (Get-ChildItem tests\crafted).FullName + (Resolve-Path tests\samples\bundle.zip).Path
+          $out = & build\parsertest.exe @files
+          $out
+          if ($LASTEXITCODE -ne 0) { throw "parsertest exited with $LASTEXITCODE" }
+          if (($out | Measure-Object).Count -ne $files.Count) { throw "parsertest did not report every file" }
+          if (-not ($out -match 'zip64.zip.*hello.txt')) { throw "the ZIP64 archive was not listed" }
+      - name: Screenshots of the app at work in Everything
+        if: always()
+        continue-on-error: true
+        shell: pwsh
+        run: ./tests/app-screenshots.ps1
+      - name: Handler screenshots without Everything (test host)
+        if: always()
+        continue-on-error: true
+        shell: pwsh
+        run: |
+          ./tests/run.ps1 -Theme light
+          ./tests/run.ps1 -Theme dark
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: screenshots
+          path: |
+            tests/shots/
+            build/EverythingPreviewSetup.exe
