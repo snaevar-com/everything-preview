@@ -12,6 +12,7 @@
 #include "util.h"
 #include "content.h"
 #include "folder.h"
+#include "everything.h"
 
 // ------------------------------------------------------------------ icons
 static std::wstring IconFor(const std::wstring& key) {   // key: "/" = folder, "" = no extension, else ".ext"
@@ -182,12 +183,27 @@ static HWND ReplyWindow() {
     return h;
 }
 
-bool EverythingAvailable() { return FindWindowW(EVERYTHING_IPC_WNDCLASS, nullptr) != nullptr; }
+// The window that answers IPC queries. Each Everything instance has one (a named instance, such as
+// the 1.5 alpha's "1.5a", appends its name to the class). Prefer the instance that hosts this
+// preview, then the default unnamed one, then any other.
+static HWND IpcWindow() {
+    HWND plain = nullptr, named = nullptr;
+    for (HWND h : EvFindWindows(EVERYTHING_IPC_WNDCLASS)) {
+        DWORD pid = 0; GetWindowThreadProcessId(h, &pid);
+        if (pid == GetCurrentProcessId()) return h;
+        wchar_t cls[128] = L""; GetClassNameW(h, cls, ARRAYSIZE(cls));
+        HWND& slot = _wcsicmp(cls, EVERYTHING_IPC_WNDCLASS) == 0 ? plain : named;
+        if (!slot) slot = h;
+    }
+    return plain ? plain : named;
+}
+
+bool EverythingAvailable() { return IpcWindow() != nullptr; }
 
 // Runs an Everything search. `done` receives {"total":N,"items":[...],"icons":{...}} (possibly synchronously).
 bool EverythingQuery(const std::wstring& search, const std::wstring& root, bool relative, DWORD maxResults,
                      std::function<void(std::wstring)> done) {
-    HWND ev = FindWindowW(EVERYTHING_IPC_WNDCLASS, nullptr);
+    HWND ev = IpcWindow();
     HWND reply = ReplyWindow();
     if (!ev || !reply) return false;
     static DWORD nextId = 0x45500000;

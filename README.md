@@ -2,19 +2,28 @@
 
 A native preview handler for **[Everything 1.4.1](https://www.voidtools.com/downloads/)** (it also works in File Explorer's preview pane). It shows fast, good-looking previews for about 300 file types.
 
+| | |
+|---|---|
+| ![Python source with syntax highlighting, dark theme](docs/screenshots/code.png) | ![Rendered Markdown](docs/screenshots/markdown.png) |
+| ![CSV shown as a table](docs/screenshots/csv.png) | ![Log file with colour-coded levels, dark theme](docs/screenshots/log.png) |
+| ![Formatted JSON](docs/screenshots/json.png) | ![Browsable ZIP archive](docs/screenshots/archive.png) |
+
+<sub>What the preview pane shows for the files in `tests/samples`. The pictures are rendered from the viewer by `tests/screenshots.js`, so they leave out the Everything or Explorer window around the pane, and fonts differ slightly from Windows.</sub>
+
 This is an independent project. It is not affiliated with, endorsed by or supported by voidtools, the makers of Everything.
 
 ## Supported versions
 
 | | Status |
 |---|---|
-| [Everything 1.4.1](https://www.voidtools.com/downloads/), installed with its installer | Supported. This is the version Everything Preview is written for. |
+| [Everything 1.4.1](https://www.voidtools.com/downloads/) | Supported. This is the version Everything Preview is written for and tested with. |
+| [Everything 1.5 beta](https://www.voidtools.com/everything-1.5a/) (1.5b) | Expected to work, not yet tested. It uses the same program, window and settings-file names as 1.4. |
+| Everything 1.5 alpha (1.5a), and any version started with `-instance <name>` | Expected to work, not yet tested. The installer, the companion and the folder search look for Everything under instance names too: `Everything64.exe`, `Everything-1.5a.ini`, and window classes ending in `_(1.5a)`. |
+| Portable copies of Everything | The installer also sets up an `Everything.ini` kept next to the program, if Everything is running when you install or it is in its default folder. Not yet tested. |
 | File Explorer on Windows 10 and 11 | Supported. Everything does not have to be installed: without it you still get previews in Explorer's preview pane. |
-| Everything 1.4.1 portable | File previews work once you turn on `show_preview_handlers_in_preview_pane` yourself. The installer cannot change a settings file kept next to `Everything.exe`, so folder previews are not set up. |
-| Everything 1.5 alpha | Not supported. It uses different program, window and settings-file names, so the installer does not configure it and folder previews, recursive search and folder sizes do not work. |
 | Everything older than 1.4.1 | Not supported: these versions have no preview pane. |
 
-If you install Everything after Everything Preview, run the setup again so it can apply Everything's settings.
+If you install Everything after Everything Preview, run the setup again so it can apply Everything's settings. If something does not work with a 1.5 build, please open an issue and say which build it is.
 
 ## Install
 
@@ -53,7 +62,7 @@ Two things to know before you run it:
 
 The theme follows the host's colours. The ◐ button switches between auto, light and dark.
 
-## Folders in Everything 1.4
+## Folders in Everything
 
 Everything 1.4 picks a preview handler using only the file extension, so it never asks one to preview a folder (or an extensionless file such as `Makefile`). To cover those items:
 
@@ -82,6 +91,7 @@ To keep another program's previewer for some types, turn that off: set the DWORD
 - `src/fileserver.h` streams files to the viewer with HTTP Range support, so media seeking and PDFs work.
 - `viewer/` is the UI (HTML, CSS and JS) plus highlight.js and marked.
 - `companion/` contains the background program that follows Everything's selection (see above).
+- `src/everything.h` knows the names Everything uses for its windows, programs and settings files across versions and instances.
 - `src/selfheal.h` holds the registration and repair code shared by the handler, the companion and the installer.
 - `setup/` is the single-file installer with a native TaskDialog UI.
 

@@ -15,6 +15,7 @@
 #include <string>
 #include <map>
 #include "../src/filetypes.h"
+#include "../src/everything.h"
 #include "../src/selfheal.h"
 
 static const wchar_t* kWndClass = L"EverythingPreviewCompanion";
@@ -91,9 +92,10 @@ static void Tick() {
     for (auto it = g_overlays.begin(); it != g_overlays.end();) {
         if (!IsWindow(it->first)) { it->second.Close(); it = g_overlays.erase(it); } else ++it;
     }
-    for (HWND w = FindWindowExW(nullptr, nullptr, L"EVERYTHING", nullptr); w; w = FindWindowExW(nullptr, w, L"EVERYTHING", nullptr)) {
+    // Every Everything search window, of any version and instance (see src/everything.h).
+    for (HWND w : EvFindWindows(L"EVERYTHING")) {
         Overlay& o = g_overlays[w];
-        HWND pane = FindWindowExW(w, nullptr, L"EVERYTHING_PREVIEW", nullptr);
+        HWND pane = EvFindChild(w, L"EVERYTHING_PREVIEW");
         HWND sb = FindWindowExW(w, nullptr, L"msctls_statusbar32", nullptr);
         RECT rc{};
         if (pane) GetClientRect(pane, &rc);
