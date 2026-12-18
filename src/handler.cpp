@@ -54,7 +54,22 @@ static bool SystemDark() {
 }
 
 static std::wstring DataDir() { return EpDataDir(); }
-static void Log(const std::wstring& what) { EpLog(what); }
+// The handler's own diagnostics name every previewed file, so they are OFF by default.
+// Turn them on with HKCU\\Software\\EverythingPreview, DWORD "Log" = 1 (or the environment variable
+// EVERYTHING_PREVIEW_LOG=1), then restart the host. Self-healing and companion events (EpLog) hold
+// no file paths and are always written.
+static bool LogEnabled() {
+    static int on = -1;
+    if (on < 0) {
+        DWORD v = 0, sz = sizeof(v);
+        RegGetValueW(HKEY_CURRENT_USER, kEpAppKey, L"Log", RRF_RT_REG_DWORD, nullptr, &v, &sz);
+        wchar_t e[8] = L"";
+        bool env = GetEnvironmentVariableW(L"EVERYTHING_PREVIEW_LOG", e, 8) > 0 && e[0] != L'0';
+        on = (v != 0 || env) ? 1 : 0;
+    }
+    return on == 1;
+}
+static void Log(const std::wstring& what) { if (LogEnabled()) EpLog(what); }
 static void LogPreview(const std::wstring& path) { Log(L"DoPreview " + path); }
 static std::wstring GuidStr(REFGUID g) { wchar_t b[64]; StringFromGUID2(g, b, 64); return b; }
 

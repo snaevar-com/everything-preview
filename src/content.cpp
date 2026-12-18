@@ -228,13 +228,15 @@ static std::wstring ZipList(const std::wstring& path, std::wstring& note) {
     // ZIP64 end of central directory locator
     if ((count == 0xFFFF || cdOff == 0xFFFFFFFF) && eocd >= 20 &&
         t[eocd - 20] == 'P' && t[eocd - 19] == 'K' && t[eocd - 18] == 6 && t[eocd - 17] == 7) {
-        uint64_t z64 = u64(&t[eocd - 20 + 8]);
+        uint64_t z64Pos = u64(&t[eocd - 20 + 8]);
         uint8_t r[56];
-        if (ReadAt(h, z64, r, 56) && u32(r) == 0x06064b50) { count = u64(r + 32); cdSize = u64(r + 40); cdOff = u64(r + 48); z64 = true; }
+        if (ReadAt(h, z64Pos, r, 56) && u32(r) == 0x06064b50) { count = u64(r + 32); cdSize = u64(r + 40); cdOff = u64(r + 48); z64 = true; }
     }
     // Self-extracting / prefixed archives: adjust by the difference between where the CD ends and the EOCD
     uint64_t eocdPos = fsize - tail + eocd;
     if (!z64 && cdOff + cdSize < eocdPos) cdOff += eocdPos - (cdOff + cdSize);
+    // The sizes come from the file: never trust them further than the file itself.
+    if (cdOff > fsize || cdSize > fsize - cdOff) { CloseHandle(h); return L""; }
     if (cdSize > 256u * 1024 * 1024) cdSize = 256u * 1024 * 1024;
     std::vector<uint8_t> cd((size_t)cdSize);
     if (!ReadAt(h, cdOff, cd.data(), (DWORD)cdSize)) { CloseHandle(h); return L""; }
@@ -286,6 +288,8 @@ static std::wstring TarList(const std::wstring& path, std::wstring& note) {
     HANDLE h = CreateFileW(path.c_str(), GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
                            nullptr, OPEN_EXISTING, 0, nullptr);
     if (h == INVALID_HANDLE_VALUE) return L"";
+    LARGE_INTEGER fsz{}; GetFileSizeEx(h, &fsz);
+    const uint64_t fsize = (uint64_t)fsz.QuadPart;
     std::wstring out = L"[";
     uint64_t off = 0; size_t n = 0;
     uint8_t hdr[512];
@@ -325,6 +329,9 @@ static std::wstring TarList(const std::wstring& path, std::wstring& note) {
             out += b;
             n++;
         }
+        // `size` comes from the file. An entry cannot be larger than what is left of the archive;
+        // without this check a huge value wraps `off` back to an earlier header and never ends.
+        if (size > fsize - off) break;
         off += 512 + ((size + 511) / 512) * 512;
     }
     CloseHandle(h);
@@ -354,8 +361,10 @@ static std::wstring PeInfo(const std::wstring& path) {
     }
     std::vector<uint8_t> b; uint64_t fsz = 0;
     if (ReadHead(path, 4096, b, &fsz) && b.size() > 0x40 && b[0] == 'M' && b[1] == 'Z') {
-        uint32_t pe = *(uint32_t*)&b[0x3C];
-        if (pe + 24 + 96 < b.size() && memcmp(&b[pe], "PE\0\0", 4) == 0) {
+        // 64-bit so that an offset near 4 GB cannot wrap around the bounds check.
+        const uint64_t peOff = *(uint32_t*)&b[0x3C];
+        const uint32_t pe = (uint32_t)peOff;
+        if (peOff + 24 + 96 < b.size() && memcmp(&b[pe], "PE\0\0", 4) == 0) {
             uint16_t machine = *(uint16_t*)&b[pe + 4];
             uint32_t ts = *(uint32_t*)&b[pe + 8];
             uint16_t chars = *(uint16_t*)&b[pe + 22];

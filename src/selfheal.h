@@ -38,7 +38,7 @@ inline std::wstring EpDataDir() {
 }
 
 // Appends "<time> <process>[pid]  <what>" to <EpDataDir>\preview.log (capped at 256 KB).
-// Falls back to %TEMP%, then the Public folder, noting the error of each location that failed.
+// Falls back to %TEMP% (never outside the user's profile), noting the error of the location that failed.
 inline void EpLog(const std::wstring& what) {
     wchar_t exe[MAX_PATH]; GetModuleFileNameW(nullptr, exe, MAX_PATH);
     SYSTEMTIME st; GetLocalTime(&st);
@@ -48,7 +48,7 @@ inline void EpLog(const std::wstring& what) {
     WIN32_FILE_ATTRIBUTE_DATA fa{};
     if (GetFileAttributesExW(primary.c_str(), GetFileExInfoStandard, &fa) && fa.nFileSizeLow > 256 * 1024) DeleteFileW(primary.c_str());
     wchar_t tmp[MAX_PATH] = L""; GetTempPathW(MAX_PATH, tmp);
-    std::wstring targets[] = {primary, std::wstring(tmp) + L"EverythingPreview.log", L"C:\\Users\\Public\\EverythingPreview.log"};
+    std::wstring targets[] = {primary, std::wstring(tmp) + L"EverythingPreview.log"};
     std::wstring note;
     for (auto& t : targets) {
         std::wstring full = line + note + L"\r\n";

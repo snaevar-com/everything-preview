@@ -130,8 +130,14 @@ inline void ServeFile(ICoreWebView2Environment* env, ICoreWebView2WebResourceReq
     std::wstring path = dir;
     if (!path.empty() && path.back() != L'\\') path += L'\\';
     path += rel;
-    wchar_t canon[MAX_PATH * 4];
-    bool ok = !dir.empty() && !rel.empty() && PathCanonicalizeW(canon, path.c_str());
+    wchar_t canon[MAX_PATH * 4], root[MAX_PATH * 4];
+    bool ok = !dir.empty() && !rel.empty() && path.size() < ARRAYSIZE(canon) && dir.size() < ARRAYSIZE(root) - 1 &&
+              PathCanonicalizeW(canon, path.c_str()) && PathCanonicalizeW(root, dir.c_str());
+    if (ok) {   // only files inside the previewed file's folder: "..\" must not climb out of it
+        std::wstring r = root;
+        if (r.back() != L'\\') r += L'\\';
+        ok = _wcsnicmp(canon, r.c_str(), r.size()) == 0 && canon[r.size()] != 0;
+    }
     ICoreWebView2WebResourceResponse* resp = nullptr;
     uint64_t total = 0;
     RangeStream* st = ok ? RangeStream::Open(canon, total) : nullptr;
@@ -160,16 +166,21 @@ inline void ServeFile(ICoreWebView2Environment* env, ICoreWebView2WebResourceReq
             const uint64_t kChunk = 2ull * 1024 * 1024;
             if (b - a + 1 > kChunk) b = a + kChunk - 1;
         }
-        wchar_t hdr[512];
+        // A previewed page must not reach the network (that would tell a remote server the file was
+        // opened) or run scripts: it may only use what lies next to it in its own folder.
+        const bool page = wcscmp(mime, L"text/html") == 0 || wcscmp(mime, L"application/xhtml+xml") == 0 ||
+                          wcscmp(mime, L"image/svg+xml") == 0;
+        std::wstring hdr = std::wstring(L"Content-Type: ") + mime + L"\r\nContent-Length: " + std::to_wstring(partial ? b - a + 1 : total);
+        if (partial) hdr += L"\r\nContent-Range: bytes " + std::to_wstring(a) + L"-" + std::to_wstring(b) + L"/" + std::to_wstring(total);
+        hdr += L"\r\nAccept-Ranges: bytes\r\nAccess-Control-Allow-Origin: *\r\nCache-Control: no-store\r\nX-Content-Type-Options: nosniff";
+        if (page) hdr += L"\r\nContent-Security-Policy: default-src 'none'; img-src https://file.preview data:; "
+                         L"media-src https://file.preview data:; font-src https://file.preview data:; "
+                         L"style-src https://file.preview 'unsafe-inline'; form-action 'none'; base-uri 'none'; sandbox";
         if (partial) {
             st->SetRange(a, b - a + 1);
-            swprintf(hdr, 512, L"Content-Type: %s\r\nContent-Length: %llu\r\nContent-Range: bytes %llu-%llu/%llu\r\nAccept-Ranges: bytes\r\nAccess-Control-Allow-Origin: *\r\nCache-Control: no-store",
-                     MimeFor(canon), (unsigned long long)(b - a + 1), (unsigned long long)a, (unsigned long long)b, (unsigned long long)total);
-            env->CreateWebResourceResponse(st, 206, L"Partial Content", hdr, &resp);
+            env->CreateWebResourceResponse(st, 206, L"Partial Content", hdr.c_str(), &resp);
         } else {
-            swprintf(hdr, 512, L"Content-Type: %s\r\nContent-Length: %llu\r\nAccept-Ranges: bytes\r\nAccess-Control-Allow-Origin: *\r\nCache-Control: no-store",
-                     MimeFor(canon), (unsigned long long)total);
-            env->CreateWebResourceResponse(st, 200, L"OK", hdr, &resp);
+            env->CreateWebResourceResponse(st, 200, L"OK", hdr.c_str(), &resp);
         }
         st->Release();
     }

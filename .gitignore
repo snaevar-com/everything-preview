@@ -9,6 +9,7 @@ build/
 
 # test artifacts
 tests/shots/
+tests/crafted/
 
 # third-party / copyrighted sample media copied from the local machine (not redistributable)
 tests/samples/Aria.mp3

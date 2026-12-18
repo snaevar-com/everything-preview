@@ -27,7 +27,7 @@ BEGIN
       VALUE "ProductName", "Everything Preview"
       VALUE "FileVersion", "1.0.0"
       VALUE "ProductVersion", "1.0.0"
-      VALUE "LegalCopyright", "Includes highlight.js (BSD-3-Clause) and marked (MIT)"
+      VALUE "LegalCopyright", "Includes highlight.js (BSD-3-Clause), marked (MIT) and the Microsoft WebView2 loader"
     END
   END
   BLOCK "VarFileInfo"
