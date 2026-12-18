@@ -5,12 +5,17 @@
 // with the full path, "$f") and docks the Everything Preview handler into Everything's preview pane
 // whenever such an item is selected. The handler runs in-process here, so the pooled WebView keeps
 // folder switching instant.
+//
+// It also keeps the installation healthy: other programs take our file types back (PowerToys does
+// on every update) or delete our startup entry, so every few minutes it puts both back, and it
+// logs why it stops so a missing companion can be explained (see src/selfheal.h).
 #include <windows.h>
 #include <shlwapi.h>
 #include <shobjidl.h>
 #include <string>
 #include <map>
 #include "../src/filetypes.h"
+#include "../src/selfheal.h"
 
 static const wchar_t* kWndClass = L"EverythingPreviewCompanion";
 static IClassFactory* g_factory = nullptr;
@@ -113,10 +118,27 @@ static void Tick() {
     }
 }
 
+// Re-apply what other software may have undone: our file type registrations and our startup entry.
+static std::wstring g_dir;
+static void Heal() {
+    if (!EpSelfHealEnabled()) return;
+    std::wstring first;
+    int n = EpClaimFileTypes(&first);
+    if (n) EpLog(L"selfheal: reclaimed " + std::to_wstring(n) + L" preview registration(s), e.g. " + first);
+    if (EpEnsureRunEntry(g_dir)) EpLog(L"selfheal: restored the companion's startup entry");
+}
+
+static LONG WINAPI OnCrash(EXCEPTION_POINTERS* e) {
+    EpLog(L"companion crashed, exception " + EpHex(e->ExceptionRecord->ExceptionCode));
+    return EXCEPTION_CONTINUE_SEARCH;
+}
+
+enum { kTickTimer = 1, kHealTimer = 2 };
 static LRESULT CALLBACK WndProc(HWND h, UINT m, WPARAM w, LPARAM l) {
     switch (m) {
-    case WM_TIMER: Tick(); return 0;
-    case WM_CLOSE: DestroyWindow(h); return 0;
+    case WM_TIMER: if (w == kHealTimer) Heal(); else Tick(); return 0;
+    case WM_CLOSE: EpLog(L"companion asked to close"); DestroyWindow(h); return 0;
+    case WM_ENDSESSION: if (w) EpLog(L"companion stopping: sign-out or shutdown"); return 0;
     case WM_DESTROY:
         for (auto& kv : g_overlays) kv.second.Close();
         g_overlays.clear();
@@ -127,24 +149,32 @@ static LRESULT CALLBACK WndProc(HWND h, UINT m, WPARAM w, LPARAM l) {
 }
 
 int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR, int) {
-    HANDLE mutex = CreateMutexW(nullptr, TRUE, L"Local\\EverythingPreviewCompanion");
+    HANDLE mutex = CreateMutexW(nullptr, TRUE, kEpCompanionMutex);
     if (GetLastError() == ERROR_ALREADY_EXISTS) return 0;
+    SetUnhandledExceptionFilter(OnCrash);
     SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
     CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);
 
     wchar_t dir[MAX_PATH * 2]; GetModuleFileNameW(nullptr, dir, ARRAYSIZE(dir)); PathRemoveFileSpecW(dir);
-    HMODULE dll = LoadLibraryW((std::wstring(dir) + L"\\EverythingPreview.dll").c_str());
-    auto get = dll ? (HRESULT(STDAPICALLTYPE*)(REFCLSID, REFIID, void**))GetProcAddress(dll, "DllGetClassObject") : nullptr;
-    if (!get || FAILED(get(CLSID_EverythingPreview, IID_IClassFactory, (void**)&g_factory))) return 1;
+    g_dir = dir;
+    HMODULE dll = LoadLibraryW((g_dir + L"\\EverythingPreview.dll").c_str());
+    if (!dll) { EpLog(L"companion exiting: cannot load EverythingPreview.dll, err=" + std::to_wstring(GetLastError())); return 1; }
+    auto get = (HRESULT(STDAPICALLTYPE*)(REFCLSID, REFIID, void**))GetProcAddress(dll, "DllGetClassObject");
+    HRESULT hr = get ? get(CLSID_EverythingPreview, IID_IClassFactory, (void**)&g_factory) : E_NOINTERFACE;
+    if (FAILED(hr)) { EpLog(L"companion exiting: the preview handler is unavailable, hr=" + EpHex((unsigned long)hr)); return 1; }
+    EpLog(L"companion started");
+    Heal();
 
     WNDCLASSW wc{}; wc.lpfnWndProc = WndProc; wc.hInstance = inst; wc.lpszClassName = kWndClass;
     RegisterClassW(&wc);
     // A hidden top-level window (not message-only) so the installer can find and close us.
     HWND h = CreateWindowExW(WS_EX_TOOLWINDOW, kWndClass, L"Everything Preview Companion", WS_POPUP, 0, 0, 0, 0,
                              nullptr, nullptr, inst, nullptr);
-    SetTimer(h, 1, 120, nullptr);
+    SetTimer(h, kTickTimer, 120, nullptr);
+    SetTimer(h, kHealTimer, 5 * 60 * 1000, nullptr);   // other software can undo the registration at any time
     MSG msg;
     while (GetMessageW(&msg, nullptr, 0, 0) > 0) { TranslateMessage(&msg); DispatchMessageW(&msg); }
+    EpLog(L"companion stopped");
     if (g_factory) g_factory->Release();
     CoUninitialize();
     ReleaseMutex(mutex);

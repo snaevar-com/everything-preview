@@ -15,6 +15,7 @@
 #include "content.h"
 #include "fileserver.h"
 #include "folder.h"
+#include "selfheal.h"
 
 static HINSTANCE g_hinst;
 static LONG g_objects = 0, g_locks = 0;
@@ -52,52 +53,8 @@ static bool SystemDark() {
     return v == 0;
 }
 
-// Per-user data folder: %USERPROFILE%\AppData\LocalLow\EverythingPreview.
-// File Explorer hosts preview handlers at LOW integrity, which cannot write to AppData\Local;
-// LocalLow is writable at both low and medium integrity (Everything's host runs at medium).
-static std::wstring DataDir() {
-    PWSTR p = nullptr;
-    std::wstring dir;
-    if (SUCCEEDED(SHGetKnownFolderPath(FOLDERID_LocalAppDataLow, KF_FLAG_CREATE, nullptr, &p)) && p) dir = p;
-    CoTaskMemFree(p);
-    if (dir.empty()) { wchar_t t[MAX_PATH] = L""; GetTempPathW(MAX_PATH, t); dir = t; }
-    dir += L"\\EverythingPreview";
-    CreateDirectoryW(dir.c_str(), nullptr);
-    return dir;
-}
-
-// Diagnostic log: <DataDir>\preview.log (host process + event, capped at 256 KB).
-static bool AppendUtf8(const std::wstring& file, const std::string& u, DWORD* err) {
-    HANDLE h = CreateFileW(file.c_str(), FILE_APPEND_DATA, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
-                           nullptr, OPEN_ALWAYS, 0, nullptr);
-    if (h == INVALID_HANDLE_VALUE) { *err = GetLastError(); return false; }
-    DWORD w; WriteFile(h, u.data(), (DWORD)u.size(), &w, nullptr); CloseHandle(h);
-    return true;
-}
-// Diagnostic log (host process + event). Tries LocalAppData, then %TEMP%, then the Public folder,
-// and records the error code of the location that failed.
-static void Log(const std::wstring& what) {
-    HRESULT fhr = S_OK;
-    wchar_t exe[MAX_PATH]; GetModuleFileNameW(nullptr, exe, MAX_PATH);
-    SYSTEMTIME st; GetLocalTime(&st);
-    wchar_t ts[64]; swprintf(ts, 64, L"%04d-%02d-%02d %02d:%02d:%02d ", st.wYear, st.wMonth, st.wDay, st.wHour, st.wMinute, st.wSecond);
-    std::wstring line = std::wstring(ts) + PathFindFileNameW(exe) + L"[" + std::to_wstring(GetCurrentProcessId()) + L"]  " + what;
-    std::wstring dir = DataDir();
-    std::wstring primary = dir + L"\\preview.log";
-    WIN32_FILE_ATTRIBUTE_DATA fa{};
-    if (GetFileAttributesExW(primary.c_str(), GetFileExInfoStandard, &fa) && fa.nFileSizeLow > 256 * 1024) DeleteFileW(primary.c_str());
-    wchar_t tmp[MAX_PATH] = L""; GetTempPathW(MAX_PATH, tmp);
-    std::wstring targets[] = {primary, std::wstring(tmp) + L"EverythingPreview.log", L"C:\\Users\\Public\\EverythingPreview.log"};
-    std::wstring note;
-    for (auto& t : targets) {
-        std::wstring full = line + note + L"\r\n";
-        int n = WideCharToMultiByte(CP_UTF8, 0, full.c_str(), (int)full.size(), nullptr, 0, nullptr, nullptr);
-        std::string u(n, '\0'); WideCharToMultiByte(CP_UTF8, 0, full.c_str(), (int)full.size(), &u[0], n, nullptr, nullptr);
-        DWORD err = 0;
-        if (AppendUtf8(t, u, &err)) return;
-        note += L"  [failed " + t + L" err=" + std::to_wstring(err) + L" folderhr=" + std::to_wstring((long)fhr) + L"]";
-    }
-}
+static std::wstring DataDir() { return EpDataDir(); }
+static void Log(const std::wstring& what) { EpLog(what); }
 static void LogPreview(const std::wstring& path) { Log(L"DoPreview " + path); }
 static std::wstring GuidStr(REFGUID g) { wchar_t b[64]; StringFromGUID2(g, b, 64); return b; }
 
@@ -189,6 +146,7 @@ private:
             [this](HRESULT hr, ICoreWebView2Environment* env) -> HRESULT {
                 if (FAILED(hr) || !env) {
                     creating_ = false;
+                    Log(L"WebView2 environment failed hr=" + EpHex((unsigned long)hr));
                     ShowFatal(L"Microsoft Edge WebView2 Runtime is not available.\nInstall it from https://go.microsoft.com/fwlink/p/?LinkId=2124703");
                     return S_OK;
                 }
@@ -198,7 +156,11 @@ private:
             });
         HRESULT hr = create(nullptr, udf.c_str(), nullptr, cb);
         cb->Release();
-        if (FAILED(hr)) { creating_ = false; ShowFatal(L"Microsoft Edge WebView2 Runtime is not available."); }
+        if (FAILED(hr)) {
+            creating_ = false;
+            Log(L"WebView2 environment could not be requested hr=" + EpHex((unsigned long)hr));
+            ShowFatal(L"Microsoft Edge WebView2 Runtime is not available.");
+        }
     }
 
     void CreateController() {
@@ -206,7 +168,16 @@ private:
             IID_ICoreWebView2CreateCoreWebView2ControllerCompletedHandler,
             [this](HRESULT hr, ICoreWebView2Controller* c) -> HRESULT {
                 creating_ = false;
-                if (FAILED(hr) || !c) { SafeRelease(env_); return S_OK; }
+                if (FAILED(hr) || !c) {
+                    // Usually another process holds the shared browser profile with a different
+                    // WebView2 version (after a runtime update). Dropping the environment makes
+                    // the next preview start from scratch.
+                    Log(L"WebView2 controller failed hr=" + EpHex((unsigned long)hr));
+                    SafeRelease(env_);
+                    ShowFatal(L"The preview could not start (WebView2 did not open).\n"
+                              L"Select the file again. If this keeps happening, restart Everything or sign out and back in.");
+                    return S_OK;
+                }
                 controller_ = c; controller_->AddRef();
                 controller_->get_CoreWebView2(&webview_);
                 Configure();
@@ -452,6 +423,7 @@ public:
             if (!host_) return HRESULT_FROM_WIN32(GetLastError());
         }
         LogPreview(path_);
+        EpEnsureCompanion(ModuleDir());   // self-heal: folders in Everything need the companion
         std::wstring msg = BuildPreviewMessage(path_, FileUrl(path_), Theme());
         Pool::ForThisThread()->Attach(this, host_, std::move(msg), DirOf(path_), path_);
         return S_OK;

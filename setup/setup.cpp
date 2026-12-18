@@ -12,10 +12,11 @@
 #include <string>
 #include <vector>
 #include "../src/filetypes.h"
+#include "../src/selfheal.h"
 
-static const wchar_t* kBackupKey = L"Software\\EverythingPreview\\Backup";
-static const wchar_t* kAppKey = L"Software\\EverythingPreview";
-static const wchar_t* kUninstallKey = L"Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\EverythingPreview";
+static const wchar_t* kBackupKey = kEpBackupKey;
+static const wchar_t* kAppKey = kEpAppKey;
+static const wchar_t* kUninstallKey = kEpUninstallKey;
 static const wchar_t* kPrevHostAppId = L"{6d2b5079-2f0b-48dd-ab7f-97cec514d30b}";
 static bool g_silent = false;
 
@@ -31,14 +32,8 @@ static std::wstring DataDir() { return KnownFolder(FOLDERID_LocalAppData) + L"\\
 static std::wstring DataDirLow() { return KnownFolder(FOLDERID_LocalAppDataLow) + L"\\EverythingPreview"; }
 static std::wstring SelfPath() { wchar_t p[MAX_PATH * 2]; GetModuleFileNameW(nullptr, p, ARRAYSIZE(p)); return p; }
 
-static bool RegGetStr(HKEY root, const std::wstring& key, const wchar_t* name, std::wstring& out) {
-    wchar_t buf[1024]; DWORD sz = sizeof(buf);
-    if (RegGetValueW(root, key.c_str(), name, RRF_RT_REG_SZ, nullptr, buf, &sz) != ERROR_SUCCESS) return false;
-    out = buf; return true;
-}
-static bool RegSetStr(HKEY root, const std::wstring& key, const wchar_t* name, const std::wstring& v) {
-    return RegSetKeyValueW(root, key.c_str(), name, REG_SZ, v.c_str(), (DWORD)((v.size() + 1) * sizeof(wchar_t))) == ERROR_SUCCESS;
-}
+static bool RegGetStr(HKEY root, const std::wstring& key, const wchar_t* name, std::wstring& out) { return EpRegGetStr(root, key, name, out); }
+static bool RegSetStr(HKEY root, const std::wstring& key, const wchar_t* name, const std::wstring& v) { return EpRegSetStr(root, key, name, v); }
 static void RegSetDword(HKEY root, const std::wstring& key, const wchar_t* name, DWORD v) {
     RegSetKeyValueW(root, key.c_str(), name, REG_DWORD, &v, sizeof(v));
 }
@@ -78,22 +73,10 @@ static bool EverythingRunning() {
     return found;
 }
 
-static bool Installed() {
-    std::wstring v; return RegGetStr(HKEY_CURRENT_USER, kUninstallKey, L"DisplayVersion", v);
-}
+static bool Installed() { return EpInstalled(); }
 
 static std::wstring OurClsidValue(const std::wstring& key) {
     std::wstring v; RegGetStr(HKEY_CURRENT_USER, key, nullptr, v); return v;
-}
-
-// Back up the current HKCU value of `key` (once) and point it at our handler.
-static void TakeOver(const std::wstring& key) {
-    std::wstring backupName = key, cur, existing;
-    if (!RegGetStr(HKEY_CURRENT_USER, kBackupKey, backupName.c_str(), existing)) {
-        bool had = RegGetStr(HKEY_CURRENT_USER, key, nullptr, cur) && _wcsicmp(cur.c_str(), EP_CLSID_STR) != 0;
-        RegSetStr(HKEY_CURRENT_USER, kBackupKey, backupName.c_str(), had ? L"v:" + cur : L"-");
-    }
-    RegSetStr(HKEY_CURRENT_USER, key, nullptr, EP_CLSID_STR);
 }
 
 static void RestoreAll() {
@@ -229,7 +212,7 @@ static void RestoreEverythingIni() {
 }
 
 // ------------------------------------------------------------------ companion
-static const wchar_t* kRunKey = L"Software\\Microsoft\\Windows\\CurrentVersion\\Run";
+static const wchar_t* kRunKey = kEpRunKey;
 static void StopCompanion() {
     for (int tries = 0; tries < 3; tries++) {
         HWND c = FindWindowW(L"EverythingPreviewCompanion", nullptr);
@@ -240,13 +223,7 @@ static void StopCompanion() {
         if (p) { WaitForSingleObject(p, 3000); CloseHandle(p); }
     }
 }
-static void StartCompanion(const std::wstring& dir) {
-    std::wstring cmd = L"\"" + dir + L"\\EverythingPreviewCompanion.exe\"";
-    STARTUPINFOW si{sizeof(si)}; PROCESS_INFORMATION pi{};
-    if (CreateProcessW(nullptr, &cmd[0], nullptr, nullptr, FALSE, 0, nullptr, dir.c_str(), &si, &pi)) {
-        CloseHandle(pi.hThread); CloseHandle(pi.hProcess);
-    }
-}
+static void StartCompanion(const std::wstring& dir) { EpStartCompanion(dir); }
 
 // ------------------------------------------------------------------ install / uninstall
 static std::wstring Install(bool& restartNeeded) {
@@ -277,22 +254,8 @@ static std::wstring Install(bool& restartNeeded) {
     RegSetStr(HKEY_CURRENT_USER, clsid + L"\\InprocServer32", L"ThreadingModel", L"Apartment");
     RegSetStr(HKEY_CURRENT_USER, L"Software\\Microsoft\\Windows\\CurrentVersion\\PreviewHandlers", EP_CLSID_STR, EP_PRODUCT);
 
-    // Extension associations
-    for (const auto& t : kFileTypes)
-        TakeOver(std::wstring(L"Software\\Classes\\.") + t.ext + L"\\shellex\\" EP_PREVIEW_SHELLEX);
-    // Folders and drives get the Everything-style browser.
-    TakeOver(L"Software\\Classes\\Directory\\shellex\\" EP_PREVIEW_SHELLEX);
-    TakeOver(L"Software\\Classes\\Drive\\shellex\\" EP_PREVIEW_SHELLEX);
-    // Some types carry their handler on the ProgID (which wins over the extension key): take those too.
-    for (const auto& t : kFileTypes) {
-        std::wstring ext = std::wstring(L".") + t.ext;
-        wchar_t out[128]; DWORD n = ARRAYSIZE(out);
-        if (SUCCEEDED(AssocQueryStringW(ASSOCF_NONE, ASSOCSTR_SHELLEXTENSION, ext.c_str(), EP_PREVIEW_SHELLEX, out, &n)) &&
-            _wcsicmp(out, EP_CLSID_STR) == 0) continue;
-        n = ARRAYSIZE(out);
-        if (SUCCEEDED(AssocQueryStringW(ASSOCF_NONE, ASSOCSTR_PROGID, ext.c_str(), nullptr, out, &n)) && out[0] && out[0] != L'.')
-            TakeOver(std::wstring(L"Software\\Classes\\") + out + L"\\shellex\\" EP_PREVIEW_SHELLEX);
-    }
+    // File types, folders and drives (the companion re-applies this if another program undoes it).
+    EpClaimFileTypes();
 
     // Apps & Features entry
     RegSetStr(HKEY_CURRENT_USER, kUninstallKey, L"DisplayName", EP_PRODUCT);
@@ -306,7 +269,7 @@ static std::wstring Install(bool& restartNeeded) {
     RegSetDword(HKEY_CURRENT_USER, kUninstallKey, L"NoRepair", 1);
     RegSetDword(HKEY_CURRENT_USER, kUninstallKey, L"EstimatedSize", 1400);
     RegSetStr(HKEY_CURRENT_USER, kAppKey, L"Version", EP_VERSION);
-    RegSetStr(HKEY_CURRENT_USER, kRunKey, L"EverythingPreviewCompanion", L"\"" + dir + L"\\EverythingPreviewCompanion.exe\"");
+    EpEnsureRunEntry(dir);
     StartCompanion(dir);
 
     SHChangeNotify(SHCNE_ASSOCCHANGED, SHCNF_IDLIST, nullptr, nullptr);
@@ -324,13 +287,15 @@ static void DeleteLater(const std::wstring& dirs) {
 }
 
 static void Uninstall() {
+    // First, so the self-healing sees "not installed" and does not restart the companion or
+    // re-register file types while the rest is being removed.
+    RegDeleteTreeW(HKEY_CURRENT_USER, kUninstallKey);
     StopCompanion();
-    RegDeleteKeyValueW(HKEY_CURRENT_USER, kRunKey, L"EverythingPreviewCompanion");
+    RegDeleteKeyValueW(HKEY_CURRENT_USER, kRunKey, kEpRunValue);
     RestoreEverythingIni();
     RestoreAll();
     RegDeleteTreeW(HKEY_CURRENT_USER, L"Software\\Classes\\CLSID\\" EP_CLSID_STR);
     RegDeleteKeyValueW(HKEY_CURRENT_USER, L"Software\\Microsoft\\Windows\\CurrentVersion\\PreviewHandlers", EP_CLSID_STR);
-    RegDeleteTreeW(HKEY_CURRENT_USER, kUninstallKey);
     RegDeleteTreeW(HKEY_CURRENT_USER, kAppKey);
     SHChangeNotify(SHCNE_ASSOCCHANGED, SHCNF_IDLIST, nullptr, nullptr);
     std::wstring dir = InstallDir();

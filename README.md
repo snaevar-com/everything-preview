@@ -41,6 +41,16 @@ Everything 1.4 picks a preview handler using only the file extension, so it neve
 - The installer sets Everything's `statusbar_selected_item_format` to `Size: $s | Date Modified: $m | $f`, so the status bar ends with the selected item's full path. Your previous values are backed up and restored on uninstall.
 - `EverythingPreviewCompanion.exe` starts when you sign in. It reads that status bar text and, when a folder, drive or extensionless file is selected, places the same preview handler in Everything's preview pane. When a normal file is selected, it removes itself and Everything's usual preview shows.
 
+## Self-healing
+
+Other software can undo the installation: PowerToys registers its own previewers over these file types when it updates, and startup cleaners remove the companion's sign-in entry. Everything Preview repairs both on its own:
+
+- The companion checks every five minutes (and when it starts) that every file type still points at Everything Preview and that its sign-in entry exists, and puts back whatever is missing.
+- The preview handler starts the companion if it is not running, so one preview of any file brings folder previews back.
+- Each repair, and the reason the companion stops, is written to `%USERPROFILE%\AppData\LocalLow\EverythingPreview\preview.log` (lines starting with `selfheal:` or `companion`).
+
+To keep another program's previewer for some types, turn that off: set the DWORD `NoSelfHeal` to `1` under `HKCU\Software\EverythingPreview`.
+
 ## How it works
 
 - `src/handler.cpp` is a COM `IPreviewHandler` (C++). It keeps **one WebView2 instance pooled and reuses it** for every preview, so previews after the first one appear almost instantly.
@@ -48,6 +58,7 @@ Everything 1.4 picks a preview handler using only the file extension, so it neve
 - `src/fileserver.h` streams files to the viewer with HTTP Range support, so media seeking and PDFs work.
 - `viewer/` is the UI (HTML, CSS and JS) plus highlight.js and marked.
 - `companion/` contains the background program that follows Everything's selection (see above).
+- `src/selfheal.h` holds the registration and repair code shared by the handler, the companion and the installer.
 - `setup/` is the single-file installer with a native TaskDialog UI.
 
 ## Build

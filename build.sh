@@ -19,7 +19,7 @@ cp "$WV/x64/WebView2Loader.dll" $OUT/
 cp viewer/index.html viewer/app.js viewer/app.css viewer/vendor.js viewer/folder.js viewer/LICENSES.txt $OUT/viewer/
 
 echo "== Companion"
-"${CXX[@]}" -municode -Wl,--subsystem,windows companion/companion.cpp -o $OUT/EverythingPreviewCompanion.exe -lole32 -luuid -lshlwapi -luser32 -lgdi32
+"${CXX[@]}" -municode -Wl,--subsystem,windows companion/companion.cpp -o $OUT/EverythingPreviewCompanion.exe -lole32 -luuid -lshlwapi -lshell32 -luser32 -lgdi32 -ladvapi32
 
 if [ "$1" != "dll" ]; then
   echo "== Setup"
