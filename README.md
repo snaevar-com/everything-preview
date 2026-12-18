@@ -2,9 +2,16 @@
 
 A native preview handler for **Everything 1.4.1** (it also works in File Explorer's preview pane). It shows fast, good-looking previews for about 300 file types.
 
+This is an independent project. It is not affiliated with, endorsed by or supported by voidtools, the makers of Everything.
+
 ## Install
 
-Run `build/EverythingPreviewSetup.exe`. That's it.
+**[Download EverythingPreviewSetup.exe](https://github.com/snaevar-com/everything-preview/raw/main/dist/EverythingPreviewSetup.exe)** and run it. It needs Windows 10 or 11 (x64) and the [WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/), which Windows 11 and current Windows 10 already include.
+
+Two things to know before you run it:
+
+- **The installer is not code-signed.** Windows SmartScreen will show "Windows protected your PC"; choose **More info → Run anyway**. You can check the download against [`dist/SHA256SUMS`](dist/SHA256SUMS) with `Get-FileHash EverythingPreviewSetup.exe`, or build it yourself (see [Build](#build)).
+- **It becomes the preview handler for about 300 file extensions, folders and drives**, replacing the ones you have now (PowerToys, Adobe, Windows Media Player and so on) for your user account. The previous handlers are backed up and put back when you uninstall. The full list is in [`src/filetypes.h`](src/filetypes.h).
 
 - It installs for your user only and needs no admin rights. Files go to `%LOCALAPPDATA%\Programs\EverythingPreview`.
 - It can turn on `show_preview_handlers_in_preview_pane` in Everything (this restarts Everything).
@@ -21,7 +28,7 @@ Run `build/EverythingPreviewSetup.exe`. That's it.
 | Markdown | GitHub-style rendering with highlighted code blocks; toggle between Preview and Source |
 | JSON | Pretty-printed and highlighted; toggle between Formatted and Raw |
 | CSV / TSV | Table with sticky header, delimiter auto-detection and right-aligned numbers |
-| HTML / SVG | Rendered in a sandbox (scripts never run); a Source view is also available |
+| HTML / SVG | Rendered in a sandbox: scripts never run and nothing is fetched from the network, only files from the page's own folder. A Source view is also available |
 | Images | PNG, JPG, GIF, WebP, AVIF, BMP and ICO, plus TIFF, HEIC, RAW, PSD and DDS through native WIC decoding. Zoom with the mouse wheel, drag to pan, double-click for 100% |
 | Video | MP4, WebM, MOV, MKV and more. Custom player: play/pause, ±10 s skip, seek bar with hover time, volume, speed (0.25–2×), loop, open in default player. Keys: Space/K, ←/→ 5 s, J/L 10 s, ↑/↓ volume, M mute, < > speed, 0–9 jump |
 | Audio | Album art, tags and a player; MP3, FLAC, WAV, OGG, M4A and Opus |
@@ -40,6 +47,11 @@ Everything 1.4 picks a preview handler using only the file extension, so it neve
 
 - The installer sets Everything's `statusbar_selected_item_format` to `Size: $s | Date Modified: $m | $f`, so the status bar ends with the selected item's full path. Your previous values are backed up and restored on uninstall.
 - `EverythingPreviewCompanion.exe` starts when you sign in. It reads that status bar text and, when a folder, drive or extensionless file is selected, places the same preview handler in Everything's preview pane. When a normal file is selected, it removes itself and Everything's usual preview shows.
+
+## Privacy and safety
+
+- Previews never touch the network. Markdown and HTML can show images, styles and fonts from the previewed file's own folder (and its subfolders) and nothing else; remote content is blocked and scripts in previewed files never run.
+- Nothing is logged by default. For troubleshooting, set the DWORD `Log` to `1` under `HKEY_CURRENT_USER\Software\EverythingPreview` and restart Everything or Explorer. The log then records the path of each previewed file in `%USERPROFILE%\AppData\LocalLow\EverythingPreview\preview.log` (capped at 256 KB). Delete the value to turn it off.
 
 ## How it works
 
@@ -64,4 +76,22 @@ This downloads a portable Zig toolchain (SHA-256 verified) and the WebView2 SDK 
 bash ./build.sh
 ```
 
-The output is `build/EverythingPreviewSetup.exe`, a single-file installer that also contains the DLL, the companion and the viewer. `bash ./build.sh dll` builds only the DLL and the companion. `tests/run.ps1` renders every file in `tests/samples` through the real handler and saves screenshots to `tests/shots/`.
+The output is `build/EverythingPreviewSetup.exe`, a single-file installer that also contains the DLL, the companion and the viewer. `bash ./build.sh dll` builds only the DLL and the companion. The installer in `dist/` is a copy of that file.
+
+The build also cross-compiles from Linux or macOS: put Zig and the unpacked WebView2 SDK package in a folder laid out like `.tools/`, then run `EP_TOOLS=<folder> EP_ZIG=<path to zig> bash ./build.sh`.
+
+## Tests
+
+```powershell
+bash ./build.sh tests
+```
+
+This builds the test programs into `build/`:
+
+- `tests/run.ps1` renders every file in `tests/samples` through the real handler (`testhost.exe`) and saves screenshots to `tests/shots/`.
+- `parsertest.exe` runs the native archive and executable parsers without a window. `python tests/make_crafted.py` writes malformed inputs to `tests/crafted/`; run `build\parsertest.exe (Get-ChildItem tests\crafted).FullName` and check that every file gets a line of output.
+- `lowrun.exe` starts a program at low integrity, the way File Explorer hosts preview handlers.
+
+## Third-party software
+
+The installer includes [highlight.js](https://highlightjs.org) (BSD-3-Clause), [marked](https://marked.js.org) (MIT) and Microsoft's WebView2 loader (BSD-style licence). Their licence texts are in [`viewer/LICENSES.txt`](viewer/LICENSES.txt), which is installed with the program. The Everything IPC constants in `src/folder.cpp` follow the Everything SDK.

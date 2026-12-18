@@ -66,7 +66,6 @@ static std::wstring DataDir() {
     return dir;
 }
 
-// Diagnostic log: <DataDir>\preview.log (host process + event, capped at 256 KB).
 static bool AppendUtf8(const std::wstring& file, const std::string& u, DWORD* err) {
     HANDLE h = CreateFileW(file.c_str(), FILE_APPEND_DATA, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
                            nullptr, OPEN_ALWAYS, 0, nullptr);
@@ -74,20 +73,32 @@ static bool AppendUtf8(const std::wstring& file, const std::string& u, DWORD* er
     DWORD w; WriteFile(h, u.data(), (DWORD)u.size(), &w, nullptr); CloseHandle(h);
     return true;
 }
-// Diagnostic log (host process + event). Tries LocalAppData, then %TEMP%, then the Public folder,
-// and records the error code of the location that failed.
+// Diagnostic log, OFF by default because it records the path of every previewed file.
+// Turn it on with HKCU\\Software\\EverythingPreview, DWORD "Log" = 1 (or the environment variable
+// EVERYTHING_PREVIEW_LOG=1), then restart the host. It goes to <DataDir>\\preview.log, or to
+// %TEMP%\\EverythingPreview.log when that cannot be written, and never outside the user's profile.
+static bool LogEnabled() {
+    static int on = -1;
+    if (on < 0) {
+        DWORD v = 0, sz = sizeof(v);
+        RegGetValueW(HKEY_CURRENT_USER, L"Software\\EverythingPreview", L"Log", RRF_RT_REG_DWORD, nullptr, &v, &sz);
+        wchar_t e[8] = L"";
+        bool env = GetEnvironmentVariableW(L"EVERYTHING_PREVIEW_LOG", e, 8) > 0 && e[0] != L'0';
+        on = (v != 0 || env) ? 1 : 0;
+    }
+    return on == 1;
+}
 static void Log(const std::wstring& what) {
-    HRESULT fhr = S_OK;
+    if (!LogEnabled()) return;
     wchar_t exe[MAX_PATH]; GetModuleFileNameW(nullptr, exe, MAX_PATH);
     SYSTEMTIME st; GetLocalTime(&st);
     wchar_t ts[64]; swprintf(ts, 64, L"%04d-%02d-%02d %02d:%02d:%02d ", st.wYear, st.wMonth, st.wDay, st.wHour, st.wMinute, st.wSecond);
     std::wstring line = std::wstring(ts) + PathFindFileNameW(exe) + L"[" + std::to_wstring(GetCurrentProcessId()) + L"]  " + what;
-    std::wstring dir = DataDir();
-    std::wstring primary = dir + L"\\preview.log";
+    std::wstring primary = DataDir() + L"\\preview.log";
     WIN32_FILE_ATTRIBUTE_DATA fa{};
     if (GetFileAttributesExW(primary.c_str(), GetFileExInfoStandard, &fa) && fa.nFileSizeLow > 256 * 1024) DeleteFileW(primary.c_str());
     wchar_t tmp[MAX_PATH] = L""; GetTempPathW(MAX_PATH, tmp);
-    std::wstring targets[] = {primary, std::wstring(tmp) + L"EverythingPreview.log", L"C:\\Users\\Public\\EverythingPreview.log"};
+    std::wstring targets[] = {primary, std::wstring(tmp) + L"EverythingPreview.log"};
     std::wstring note;
     for (auto& t : targets) {
         std::wstring full = line + note + L"\r\n";
@@ -95,7 +106,7 @@ static void Log(const std::wstring& what) {
         std::string u(n, '\0'); WideCharToMultiByte(CP_UTF8, 0, full.c_str(), (int)full.size(), &u[0], n, nullptr, nullptr);
         DWORD err = 0;
         if (AppendUtf8(t, u, &err)) return;
-        note += L"  [failed " + t + L" err=" + std::to_wstring(err) + L" folderhr=" + std::to_wstring((long)fhr) + L"]";
+        note += L"  [failed " + t + L" err=" + std::to_wstring(err) + L"]";
     }
 }
 static void LogPreview(const std::wstring& path) { Log(L"DoPreview " + path); }
