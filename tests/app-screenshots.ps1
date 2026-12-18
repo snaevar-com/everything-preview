@@ -83,20 +83,35 @@ $targets = @(
   @{ name = "archive";  search = "`"$samples\`"";  select = "$samples\bundle.zip" },
   @{ name = "image";    search = "`"$samples\`"";  select = "$samples\logo.svg" },
   @{ name = "html";     search = "`"$samples\`"";  select = "$samples\page.html" },
-  @{ name = "folder";   search = "`"$PSScriptRoot\`" !`"$samples\`"";  select = $samples }
+  @{ name = "folder";   search = "parent:$PSScriptRoot";  select = $samples }
 )
-$first = $true
-foreach ($t in $targets) {
+function Open($t, [int]$wait, [int]$w = 1280, [int]$ht = 760) {
   Start-Process $ev @("-search", $t.search, "-select", "`"$($t.select)`"")
-  Start-Sleep ($(if ($first) { 15 } else { 6 })); $first = $false
+  Start-Sleep $wait
   $h = [W]::Find("EVERYTHING")
   if ($h -ne [IntPtr]::Zero) {
-    [W]::ShowWindow($h, 1) | Out-Null; [W]::MoveWindow($h, 0, 0, 1280, 760, $true) | Out-Null; [W]::SetForegroundWindow($h) | Out-Null
+    [W]::ShowWindow($h, 1) | Out-Null; [W]::MoveWindow($h, 0, 0, $w, $ht, $true) | Out-Null; [W]::SetForegroundWindow($h) | Out-Null
     Start-Sleep 4
   } else { "no Everything window found for $($t.name)" }
-  Shot $t.name $h
-  Run $ev "-close" 15 | Out-Null; Start-Sleep 1
+  return $h
 }
+function Close { Run $ev "-close" 15 | Out-Null; Start-Sleep 1 }
+
+# Warm-up: the first window opens at Everything's default size; size it once so that the size is
+# remembered and every screenshot starts with the pane already laid out.
+Open $targets[1] 15 | Out-Null; Close
+foreach ($t in $targets) {
+  $h = Open $t 6 | Select-Object -Last 1
+  Shot $t.name $h
+  Close
+}
+
+# Resize check: open small, then grow the window while a preview is showing. The preview has to
+# follow the pane (the log shows whether the host sent SetRect).
+$h = Open $targets[0] 6 900 600 | Select-Object -Last 1
+[W]::MoveWindow($h, 0, 0, 1280, 760, $true) | Out-Null; Start-Sleep 5
+Shot "resize" $h
+Close
 
 "--- preview.log"
 $log = "$env:USERPROFILE\AppData\LocalLow\EverythingPreview\preview.log"
