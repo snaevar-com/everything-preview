@@ -99,7 +99,11 @@ function Close { Run $ev "-close" 15 | Out-Null; Start-Sleep 1 }
 
 # Warm-up: the first window opens at Everything's default size; size it once so that the size is
 # remembered and every screenshot starts with the pane already laid out.
-Open $targets[1] 15 | Out-Null; Close
+# The window grows while a preview is showing here, so this shot also checks that the preview
+# follows the pane.
+$h = Open $targets[0] 15 | Select-Object -Last 1
+Shot "warmup" $h
+Close
 foreach ($t in $targets) {
   $h = Open $t 6 | Select-Object -Last 1
   Shot $t.name $h

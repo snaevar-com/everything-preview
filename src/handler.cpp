@@ -416,6 +416,7 @@ public:
     // IPreviewHandler
     HRESULT STDMETHODCALLTYPE SetWindow(HWND parent, const RECT* rc) override {
         parent_ = parent; if (rc) rect_ = *rc;
+        NoteParent();
         Log(L"SetWindow " + std::to_wstring(rect_.right - rect_.left) + L"x" + std::to_wstring(rect_.bottom - rect_.top));
         if (host_) {
             SetParent(host_, parent_);
@@ -426,6 +427,7 @@ public:
     HRESULT STDMETHODCALLTYPE SetRect(const RECT* rc) override {
         if (!rc) return E_INVALIDARG;
         rect_ = *rc;
+        NoteParent();
         Log(L"SetRect " + std::to_wstring(rect_.right - rect_.left) + L"x" + std::to_wstring(rect_.bottom - rect_.top) + (host_ ? L"" : L" (no host yet)"));
         if (host_) MoveWindow(host_, rect_.left, rect_.top, rect_.right - rect_.left, rect_.bottom - rect_.top, TRUE);
         return S_OK;
@@ -437,6 +439,7 @@ public:
                                     rect_.left, rect_.top, rect_.right - rect_.left, rect_.bottom - rect_.top,
                                     parent_, nullptr, g_hinst, this);
             if (!host_) return HRESULT_FROM_WIN32(GetLastError());
+            SetTimer(host_, kFollowTimer, 200, nullptr);
         }
         LogPreview(path_);
         EpEnsureCompanion(ModuleDir());   // self-heal: folders in Everything need the companion
@@ -477,6 +480,21 @@ public:
     HRESULT STDMETHODCALLTYPE SetFont(const LOGFONTW*) override { return S_OK; }
     HRESULT STDMETHODCALLTYPE SetTextColor(COLORREF) override { return S_OK; }
 
+    // Some hosts resize their preview pane without calling SetRect (seen with Everything 1.4 when
+    // its window is resized by another program). Watch the pane and keep the same margins inside it.
+    static constexpr UINT_PTR kFollowTimer = 1;
+    void FollowParent() {
+        RECT now;
+        if (!host_ || !parent_ || !haveParentRc_ || !GetClientRect(parent_, &now)) return;
+        LONG dw = (now.right - now.left) - (parentRc_.right - parentRc_.left);
+        LONG dh = (now.bottom - now.top) - (parentRc_.bottom - parentRc_.top);
+        if (!dw && !dh) return;
+        parentRc_ = now;
+        rect_.right = (std::max)(rect_.left, rect_.right + dw);
+        rect_.bottom = (std::max)(rect_.top, rect_.bottom + dh);
+        Log(L"pane resized without SetRect, now " + std::to_wstring(rect_.right - rect_.left) + L"x" + std::to_wstring(rect_.bottom - rect_.top));
+        MoveWindow(host_, rect_.left, rect_.top, rect_.right - rect_.left, rect_.bottom - rect_.top, TRUE);
+    }
     void OnHostDestroyed() { Pool::ForThisThread()->Detach(this); host_ = nullptr; }
     bool HostDark() const { return Theme() == L"dark"; }
 
@@ -486,6 +504,7 @@ private:
         SafeRelease(site_); SafeRelease(frame_);
         InterlockedDecrement(&g_objects);
     }
+    void NoteParent() { haveParentRc_ = parent_ && GetClientRect(parent_, &parentRc_); }
     std::wstring Theme() const {
         if (hasBg_) {
             int lum = (GetRValue(bg_) * 299 + GetGValue(bg_) * 587 + GetBValue(bg_) * 114) / 1000;
@@ -497,7 +516,8 @@ private:
     LONG ref_ = 1;
     std::wstring path_;
     HWND parent_ = nullptr, host_ = nullptr;
-    RECT rect_{};
+    RECT rect_{}, parentRc_{};
+    bool haveParentRc_ = false;
     IUnknown* site_ = nullptr;
     IPreviewHandlerFrame* frame_ = nullptr;
     COLORREF bg_ = 0; bool hasBg_ = false;
@@ -512,6 +532,9 @@ static LRESULT CALLBACK HostProc(HWND h, UINT m, WPARAM w, LPARAM l) {
     case WM_SIZE:
         if (self && Pool::ForThisThread()->Attached(self)) Pool::ForThisThread()->Resize();
         return 0;
+    case WM_TIMER:
+        if (self && w == PreviewHandler::kFollowTimer) { self->FollowParent(); return 0; }
+        break;
     case WM_INITMENUPOPUP: case WM_DRAWITEM: case WM_MEASUREITEM: case WM_MENUCHAR:
         if (g_activeMenu3) {   // "Open with", "Send to" and other owner-drawn shell submenus
             LRESULT r = 0;
