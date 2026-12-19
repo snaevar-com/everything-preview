@@ -13,6 +13,7 @@
 #include <vector>
 #include "../src/filetypes.h"
 #include "../src/selfheal.h"
+#include "../src/everything.h"
 
 static const wchar_t* kBackupKey = kEpBackupKey;
 static const wchar_t* kAppKey = kEpAppKey;
@@ -68,7 +69,7 @@ static bool EverythingRunning() {
     HANDLE s = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
     PROCESSENTRY32W pe{sizeof(pe)};
     for (BOOL ok = Process32FirstW(s, &pe); ok; ok = Process32NextW(s, &pe))
-        if (_wcsicmp(pe.szExeFile, L"Everything.exe") == 0) found = true;
+        if (EvIsExeName(pe.szExeFile)) found = true;
     CloseHandle(s);
     return found;
 }
@@ -106,9 +107,81 @@ static void RestoreAll() {
     RegDeleteTreeW(HKEY_CURRENT_USER, kBackupKey);
 }
 
-// ------------------------------------------------------------------ Everything.ini
-// Everything 1.4 only uses Windows preview handlers when this ini setting is on.
-static std::wstring EverythingIni() { return KnownFolder(FOLDERID_RoamingAppData) + L"\\Everything\\Everything.ini"; }
+// ------------------------------------------------------------------ Everything's settings
+// Everything only uses Windows preview handlers when an ini setting is on. Which ini depends on the
+// version and instance (see src/everything.h): Everything.ini for 1.4 and the 1.5 beta,
+// Everything-1.5a.ini for the 1.5 alpha, normally in %APPDATA%\Everything and, for a portable copy,
+// next to the program. Every one that is found is set up.
+
+// Full paths of the Everything programs that are running (each once).
+static std::vector<std::wstring> RunningEverythingExes() {
+    std::vector<std::wstring> out;
+    HANDLE s = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
+    PROCESSENTRY32W pe{sizeof(pe)};
+    for (BOOL ok = Process32FirstW(s, &pe); ok; ok = Process32NextW(s, &pe)) {
+        if (!EvIsExeName(pe.szExeFile)) continue;
+        HANDLE p = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, pe.th32ProcessID);
+        if (!p) continue;
+        wchar_t buf[MAX_PATH * 2]; DWORD n = ARRAYSIZE(buf);
+        if (QueryFullProcessImageNameW(p, 0, buf, &n)) {
+            bool seen = false;
+            for (auto& e : out) if (_wcsicmp(e.c_str(), buf) == 0) seen = true;
+            if (!seen) out.push_back(buf);
+        }
+        CloseHandle(p);
+    }
+    CloseHandle(s);
+    return out;
+}
+
+// Installed copies in their default folders ("Everything 1.5a" is the 1.5 alpha's).
+static std::vector<std::wstring> InstalledEverythingExes() {
+    std::vector<std::wstring> out;
+    std::wstring pf = KnownFolder(FOLDERID_ProgramFiles);
+    for (auto rel : {L"\\Everything\\Everything.exe", L"\\Everything\\Everything64.exe",
+                     L"\\Everything 1.5a\\Everything64.exe", L"\\Everything 1.5a\\Everything.exe"})
+        if (PathFileExistsW((pf + rel).c_str())) out.push_back(pf + rel);
+    return out;
+}
+
+static std::wstring EverythingExe() {
+    auto run = RunningEverythingExes();
+    if (!run.empty()) return run[0];
+    auto inst = InstalledEverythingExes();
+    return inst.empty() ? L"" : inst[0];
+}
+
+static std::wstring DefaultIni() { return KnownFolder(FOLDERID_RoamingAppData) + L"\\Everything\\Everything.ini"; }
+
+static bool Writable(const std::wstring& file) {
+    HANDLE h = CreateFileW(file.c_str(), GENERIC_WRITE, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
+                           nullptr, OPEN_EXISTING, 0, nullptr);
+    if (h == INVALID_HANDLE_VALUE) return false;
+    CloseHandle(h);
+    return true;
+}
+
+// Every Everything settings file we can change: %APPDATA%\Everything first, then next to each
+// running or installed program (a portable copy keeps its settings there).
+static std::vector<std::wstring> EverythingInis() {
+    std::vector<std::wstring> dirs{KnownFolder(FOLDERID_RoamingAppData) + L"\\Everything"}, out;
+    auto exes = RunningEverythingExes();
+    for (auto& e : InstalledEverythingExes()) exes.push_back(e);
+    for (auto e : exes) { PathRemoveFileSpecW(&e[0]); dirs.push_back(e.c_str()); }
+    for (auto& dir : dirs) {
+        WIN32_FIND_DATAW fd; HANDLE f = FindFirstFileW((dir + L"\\Everything*.ini").c_str(), &fd);
+        if (f == INVALID_HANDLE_VALUE) continue;
+        do {
+            if ((fd.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) || !EvIsIniName(fd.cFileName)) continue;
+            std::wstring ini = dir + L"\\" + fd.cFileName;
+            bool seen = false;
+            for (auto& o : out) if (_wcsicmp(o.c_str(), ini.c_str()) == 0) seen = true;
+            if (!seen && Writable(ini)) out.push_back(ini);
+        } while (FindNextFileW(f, &fd));
+        FindClose(f);
+    }
+    return out;
+}
 
 // Settings Everything Preview needs. The status bar format must end with the full path ($f):
 // the companion follows the selection through it to preview folders and extensionless files.
@@ -119,40 +192,31 @@ static const IniSetting kIniSettings[] = {
     {L"show_selected_item_in_statusbar", L"1"},
     {L"statusbar_selected_item_format", kStatusFormat},
 };
+// The user's own values are kept here until uninstall: directly in this key for the default
+// %APPDATA%\Everything\Everything.ini, and in a subkey named after the file ('\' written as '/')
+// for any other settings file.
 static const wchar_t* kIniBackupKey = L"Software\\EverythingPreview\\EverythingIni";
 static const wchar_t* kMissing = L"\x01missing";
 
-static std::wstring IniGet(const wchar_t* key) {
+static std::wstring IniBackupKey(const std::wstring& ini) {
+    if (_wcsicmp(ini.c_str(), DefaultIni().c_str()) == 0) return kIniBackupKey;
+    std::wstring name = ini;
+    for (auto& c : name) if (c == L'\\') c = L'/';
+    return std::wstring(kIniBackupKey) + L"\\" + name;
+}
+
+static std::wstring IniGet(const std::wstring& ini, const wchar_t* key) {
     wchar_t v[1024];
-    GetPrivateProfileStringW(L"Everything", key, kMissing, v, ARRAYSIZE(v), EverythingIni().c_str());
+    GetPrivateProfileStringW(L"Everything", key, kMissing, v, ARRAYSIZE(v), ini.c_str());
     return v;
 }
-static bool EverythingNeedsConfig() {
-    if (!PathFileExistsW(EverythingIni().c_str())) return false;
-    for (auto& k : kIniSettings) if (IniGet(k.key) != k.value) return true;
+static bool IniNeedsConfig(const std::wstring& ini) {
+    for (auto& k : kIniSettings) if (IniGet(ini, k.key) != k.value) return true;
     return false;
 }
-static bool EverythingHandlersEnabled() { return !EverythingNeedsConfig(); }
-
-static std::wstring EverythingExe() {
-    std::wstring exe;
-    HANDLE s = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
-    PROCESSENTRY32W pe{sizeof(pe)};
-    for (BOOL ok = Process32FirstW(s, &pe); ok; ok = Process32NextW(s, &pe)) {
-        if (_wcsicmp(pe.szExeFile, L"Everything.exe") != 0) continue;
-        HANDLE p = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, pe.th32ProcessID);
-        if (!p) continue;
-        wchar_t buf[MAX_PATH * 2]; DWORD n = ARRAYSIZE(buf);
-        if (QueryFullProcessImageNameW(p, 0, buf, &n)) exe = buf;
-        CloseHandle(p);
-        if (!exe.empty()) break;
-    }
-    CloseHandle(s);
-    if (exe.empty()) {
-        std::wstring pf = KnownFolder(FOLDERID_ProgramFiles) + L"\\Everything\\Everything.exe";
-        if (PathFileExistsW(pf.c_str())) exe = pf;
-    }
-    return exe;
+static bool EverythingNeedsConfig() {
+    for (auto& ini : EverythingInis()) if (IniNeedsConfig(ini)) return true;
+    return false;
 }
 
 static bool RunWait(const std::wstring& exe, const std::wstring& args, DWORD timeout) {
@@ -164,15 +228,13 @@ static bool RunWait(const std::wstring& exe, const std::wstring& args, DWORD tim
     return true;
 }
 
+// Everything rewrites its ini on exit, so every running copy is closed first and restarted after.
 template <class F> static void WithEverythingClosed(F edit) {
-    std::wstring exe = EverythingExe();
-    bool wasRunning = EverythingRunning();
-    if (wasRunning && !exe.empty()) {
-        RunWait(exe, L"-exit", 5000);
-        for (int i = 0; i < 50 && EverythingRunning(); i++) Sleep(100);
-    }
+    auto exes = RunningEverythingExes();
+    for (auto& exe : exes) RunWait(exe, L"-exit", 5000);
+    for (int i = 0; i < 50 && !exes.empty() && EverythingRunning(); i++) Sleep(100);
     edit();
-    if (wasRunning && !exe.empty()) {
+    for (auto& exe : exes) {
         std::wstring cmd = L"\"" + exe + L"\" -startup";
         STARTUPINFOW si{sizeof(si)}; PROCESS_INFORMATION pi{};
         if (CreateProcessW(nullptr, &cmd[0], nullptr, nullptr, FALSE, 0, nullptr, nullptr, &si, &pi)) {
@@ -181,31 +243,52 @@ template <class F> static void WithEverythingClosed(F edit) {
     }
 }
 
-// Applies kIniSettings (backing up the user's values once). Everything rewrites its ini on exit,
-// so it is closed first and restarted after.
+// Applies kIniSettings to every settings file (backing up the user's values once).
 static void EnableEverythingHandlers() {
-    if (!EverythingNeedsConfig()) return;
-    WithEverythingClosed([] {
-        std::wstring ini = EverythingIni();
-        bool firstTime = false;
-        for (auto& k : kIniSettings) {
-            std::wstring old = IniGet(k.key), saved;
-            if (!RegGetStr(HKEY_CURRENT_USER, kIniBackupKey, k.key, saved)) { RegSetStr(HKEY_CURRENT_USER, kIniBackupKey, k.key, old); firstTime = true; }
-            WritePrivateProfileStringW(L"Everything", k.key, k.value, ini.c_str());
+    auto inis = EverythingInis();   // found while Everything still runs, so a portable copy is seen
+    bool any = false;
+    for (auto& ini : inis) if (IniNeedsConfig(ini)) any = true;
+    if (!any) return;
+    WithEverythingClosed([&] {
+        for (auto& ini : inis) {
+            if (!IniNeedsConfig(ini)) continue;
+            std::wstring backup = IniBackupKey(ini);
+            bool firstTime = false;
+            for (auto& k : kIniSettings) {
+                std::wstring old = IniGet(ini, k.key), saved;
+                if (!RegGetStr(HKEY_CURRENT_USER, backup, k.key, saved)) { RegSetStr(HKEY_CURRENT_USER, backup, k.key, old); firstTime = true; }
+                WritePrivateProfileStringW(L"Everything", k.key, k.value, ini.c_str());
+            }
+            if (firstTime) WritePrivateProfileStringW(L"Everything", L"preview_visible", L"1", ini.c_str());
         }
-        if (firstTime) WritePrivateProfileStringW(L"Everything", L"preview_visible", L"1", ini.c_str());
     });
 }
 
-// Puts back the user's original values (only where they still hold ours).
+// Puts back the user's original values (only where they still hold ours), in every settings file
+// that has a backup.
 static void RestoreEverythingIni() {
+    std::vector<std::wstring> inis{DefaultIni()};
+    HKEY k;
+    if (RegOpenKeyExW(HKEY_CURRENT_USER, kIniBackupKey, 0, KEY_READ, &k) == ERROR_SUCCESS) {
+        for (DWORD i = 0;; i++) {
+            wchar_t name[1024]; DWORD nl = ARRAYSIZE(name);
+            if (RegEnumKeyExW(k, i, name, &nl, nullptr, nullptr, nullptr, nullptr) != ERROR_SUCCESS) break;
+            std::wstring ini = name;
+            for (auto& c : ini) if (c == L'/') c = L'\\';
+            inis.push_back(ini);
+        }
+        RegCloseKey(k);
+    }
+    auto needsRestore = [](const std::wstring& ini, const IniSetting& s, std::wstring& saved) {
+        return RegGetStr(HKEY_CURRENT_USER, IniBackupKey(ini), s.key, saved) && IniGet(ini, s.key) == s.value;
+    };
     bool any = false;
-    for (auto& k : kIniSettings) { std::wstring saved; if (RegGetStr(HKEY_CURRENT_USER, kIniBackupKey, k.key, saved) && IniGet(k.key) == k.value) any = true; }
-    if (any) WithEverythingClosed([] {
-        for (auto& k : kIniSettings) {
+    for (auto& ini : inis) for (auto& s : kIniSettings) { std::wstring saved; if (needsRestore(ini, s, saved)) any = true; }
+    if (any) WithEverythingClosed([&] {
+        for (auto& ini : inis) for (auto& s : kIniSettings) {
             std::wstring saved;
-            if (!RegGetStr(HKEY_CURRENT_USER, kIniBackupKey, k.key, saved) || IniGet(k.key) != k.value) continue;
-            WritePrivateProfileStringW(L"Everything", k.key, saved == kMissing ? nullptr : saved.c_str(), EverythingIni().c_str());
+            if (!needsRestore(ini, s, saved)) continue;
+            WritePrivateProfileStringW(L"Everything", s.key, saved == kMissing ? nullptr : saved.c_str(), ini.c_str());
         }
     });
     RegDeleteTreeW(HKEY_CURRENT_USER, kIniBackupKey);

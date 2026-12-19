@@ -2,19 +2,31 @@
 
 A native preview handler for **[Everything 1.4.1](https://www.voidtools.com/downloads/)** (it also works in File Explorer's preview pane). It shows fast, good-looking previews for about 300 file types.
 
+![Everything with a Markdown file rendered in its preview pane](docs/screenshots/markdown.png)
+
+| | |
+|---|---|
+| ![Python source with syntax highlighting](docs/screenshots/code.png) | ![CSV shown as a table](docs/screenshots/csv.png) |
+| ![Log file with colour-coded levels](docs/screenshots/log.png) | ![Formatted JSON](docs/screenshots/json.png) |
+| ![Browsable ZIP archive](docs/screenshots/archive.png) | ![SVG image](docs/screenshots/image.png) |
+| ![HTML page rendered in a sandbox](docs/screenshots/html.png) | ![Folder contents shown for a selected folder](docs/screenshots/folder.png) |
+
+<sub>Screenshots of Everything 1.4.1 with Everything Preview installed, showing the files in `tests/samples`. They are taken on a clean Windows machine by `tests/app-screenshots.ps1` (the "Windows build and screenshots" workflow).</sub>
+
 This is an independent project. It is not affiliated with, endorsed by or supported by voidtools, the makers of Everything.
 
 ## Supported versions
 
 | | Status |
 |---|---|
-| [Everything 1.4.1](https://www.voidtools.com/downloads/), installed with its installer | Supported. This is the version Everything Preview is written for. |
+| [Everything 1.4.1](https://www.voidtools.com/downloads/) | Supported. This is the version Everything Preview is written for and tested with. |
+| [Everything 1.5 beta](https://www.voidtools.com/everything-1.5a/) (1.5b) | Expected to work, not yet tested. It uses the same program, window and settings-file names as 1.4. |
+| Everything 1.5 alpha (1.5a), and any version started with `-instance <name>` | Expected to work, not yet tested. The installer, the companion and the folder search look for Everything under instance names too: `Everything64.exe`, `Everything-1.5a.ini`, and window classes ending in `_(1.5a)`. |
+| Portable copies of Everything | Supported. The installer also sets up an `Everything.ini` kept next to the program, if Everything is running when you install or it is in its default folder. The automated Windows run installs into a portable Everything 1.4.1. |
 | File Explorer on Windows 10 and 11 | Supported. Everything does not have to be installed: without it you still get previews in Explorer's preview pane. |
-| Everything 1.4.1 portable | File previews work once you turn on `show_preview_handlers_in_preview_pane` yourself. The installer cannot change a settings file kept next to `Everything.exe`, so folder previews are not set up. |
-| Everything 1.5 alpha | Not supported. It uses different program, window and settings-file names, so the installer does not configure it and folder previews, recursive search and folder sizes do not work. |
 | Everything older than 1.4.1 | Not supported: these versions have no preview pane. |
 
-If you install Everything after Everything Preview, run the setup again so it can apply Everything's settings.
+If you install Everything after Everything Preview, run the setup again so it can apply Everything's settings. If something does not work with a 1.5 build, please open an issue and say which build it is.
 
 ## Install
 
@@ -53,7 +65,7 @@ Two things to know before you run it:
 
 The theme follows the host's colours. The ◐ button switches between auto, light and dark.
 
-## Folders in Everything 1.4
+## Folders in Everything
 
 Everything 1.4 picks a preview handler using only the file extension, so it never asks one to preview a folder (or an extensionless file such as `Makefile`). To cover those items:
 
@@ -82,6 +94,7 @@ To keep another program's previewer for some types, turn that off: set the DWORD
 - `src/fileserver.h` streams files to the viewer with HTTP Range support, so media seeking and PDFs work.
 - `viewer/` is the UI (HTML, CSS and JS) plus highlight.js and marked.
 - `companion/` contains the background program that follows Everything's selection (see above).
+- `src/everything.h` knows the names Everything uses for its windows, programs and settings files across versions and instances.
 - `src/selfheal.h` holds the registration and repair code shared by the handler, the companion and the installer.
 - `setup/` is the single-file installer with a native TaskDialog UI.
 
@@ -111,6 +124,7 @@ bash ./build.sh tests
 
 This builds the test programs into `build/`:
 
+- `tests/app-screenshots.ps1` downloads a portable Everything 1.4.1, runs the installer and takes a screenshot of Everything's window for each sample, into `tests/shots/app/`. It installs for the current user and changes Everything's settings, so it is meant for a throwaway machine; the workflow in `.github/workflows/windows.yml` runs it on every push.
 - `tests/run.ps1` renders every file in `tests/samples` through the real handler (`testhost.exe`) and saves screenshots to `tests/shots/`.
 - `parsertest.exe` runs the native archive and executable parsers without a window. `python tests/make_crafted.py` writes malformed inputs to `tests/crafted/`; run `build\parsertest.exe (Get-ChildItem tests\crafted).FullName` and check that every file gets a line of output.
 - `selfheal_test.exe` checks the self-healing registration against the real registry. It changes the current user's registration, so run it only in a throwaway profile.

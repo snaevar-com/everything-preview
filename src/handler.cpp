@@ -426,6 +426,7 @@ public:
     HRESULT STDMETHODCALLTYPE SetRect(const RECT* rc) override {
         if (!rc) return E_INVALIDARG;
         rect_ = *rc;
+        Log(L"SetRect " + std::to_wstring(rect_.right - rect_.left) + L"x" + std::to_wstring(rect_.bottom - rect_.top) + (host_ ? L"" : L" (no host yet)"));
         if (host_) MoveWindow(host_, rect_.left, rect_.top, rect_.right - rect_.left, rect_.bottom - rect_.top, TRUE);
         return S_OK;
     }
